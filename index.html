@@ -494,10 +494,10 @@ const ui = { sheet:null, leadFilter:'aktif', stuQ:'', payTab:'borc', bankTab:'be
 const ROLE = {admin:'Yönetici', staff:'Kayıt takip sorumlusu', instructor:'Eğitmen'};
 const isAdmin = () => ME?.role==='admin' || ME?.role==='staff';   // ofis ekranlarını görür
 const isBoss = () => ME?.role==='admin';                          // para, hakediş, ayarlar
-const BOSS_ONLY = ['hakedis','gelirgider','ekip','ayarlar'];
+const BOSS_ONLY = ['raporlar','hakedis','gelirgider','ekip','ayarlar'];
 const ROUTES_ADMIN = [
   ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
-  ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['ayarlar','Ayarlar','gear'],
+  ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['raporlar','Raporlar','trend'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['ayarlar','Ayarlar','gear'],
 ];
 const ROUTES_INS = [['dersler','Derslerim','check'],['ogrencilerim','Öğrencilerim','users'],['kasam','Kasam','cash'],['gorevler','Görev / Talep','task']];
 const TAB_ADMIN = ['ozet','adaylar','ogrenciler','odemeler','menu'];
@@ -517,6 +517,7 @@ const ICON = {
   team:'<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21c.6-4 3.4-6.5 7-6.5s6.4 2.5 7 6.5"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   task:'<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 9l1.6 1.6L12.5 7.8M8 15.5h8M14.5 10h1.5"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
@@ -540,7 +541,7 @@ function badges(){
 function render(){
   X = derive();
   const r = route(); const list = myRoutes(); const b = badges();
-  const views = {gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
+  const views = {raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
   const tabs = isAdmin() ? TAB_ADMIN.map(k=> k==='menu' ? ['menu','Diğer','menu'] : list.find(x=>x[0]===k)) : list;
   const extraDot = isAdmin() ? (b.banka + b.kasa + b.gorevler) : 0;
   $('#app').innerHTML = `
@@ -1109,6 +1110,119 @@ function vGelirGider(){
   </div>
   <section class="card"><h2>Hareketler</h2>${rows.length?`<div class="list">${rows.map(r=>`<div class="item"><div class="grow"><div class="title">${esc(r.n)}</div><div class="small muted">${fdate(r.d)} · ${r.t}</div></div><span class="money" style="color:${r.a>=0?'var(--ok)':'var(--bad)'}">${r.a<0?'−':'+'}${tl(Math.abs(r.a))}</span>${r.id?`<button class="btn sm ghost danger" data-act="delexp" data-id="${r.id}" aria-label="Gideri sil">Sil</button>`:''}</div>`).join('')}</div>`:'<div class="empty">Bu ay hareket yok.</div>'}</section>`;
 }
+/* ---------- RAPORLAR ---------- */
+const ATT_BASE = ['var','telafi','yok','izinli'];          // ek ders oranı bozmasın
+const pct = (a,b) => b ? Math.round(a/b*100) : null;
+const pctTxt = v => v===null ? '–' : '%'+v;
+function delta(cur, prev, money){
+  if(!prev && !cur) return '<span class="small muted">–</span>';
+  if(!prev) return '<span class="small" style="color:var(--ok)">yeni</span>';
+  const d = Math.round((cur-prev)/prev*100);
+  if(d===0) return '<span class="small muted">aynı</span>';
+  return `<span class="small" style="color:${d>0?'var(--ok)':'var(--bad)'}">${d>0?'▲':'▼'} %${Math.abs(d)}</span>`;
+}
+function hbar(v, max, col='var(--accent)'){ return `<div style="height:8px;border-radius:4px;background:var(--surface2);overflow:hidden;min-width:60px"><div style="width:${max?Math.max(2,Math.round(v/max*100)):0}%;height:100%;background:${col}"></div></div>`; }
+function colChart(series, fmt){
+  // series: [{label, value}] -> sütun grafik
+  const max = Math.max(...series.map(x=>x.value), 1);
+  return `<div style="display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:18px">${series.map((x,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%;justify-content:flex-end">
+    <span class="small num" style="white-space:nowrap">${fmt(x.value)}</span>
+    <div title="${esc(x.label)}: ${fmt(x.value)}" style="width:100%;max-width:38px;height:${Math.round(x.value/max*90)}%;min-height:2px;border-radius:5px 5px 0 0;background:${i===series.length-1?'var(--accent)':'var(--accent-soft)'};${i===series.length-1?'':'border:1px solid var(--accent)'}"></div>
+    <span class="small muted" style="white-space:nowrap">${esc(x.label)}</span></div>`).join('')}</div>`;
+}
+function vRaporlar(){
+  const T = today(), M = ui.rpMonth || month(T);
+  const months = Array.from({length:6},(_,i)=>nextMonth(M, i-5));
+  const shortM = m => { const [y,mm] = m.split('-').map(Number); return new Date(y,mm-1,1).toLocaleDateString('tr-TR',{month:'short'}); };
+  const insOfClass = cid => db.get('classes',cid)?.instructor_id;
+  const brOfStudent = sid => db.get('students',sid)?.branch_id;
+  const activeRegs = D.registrations.filter(r=>r.status!=='iptal');
+  // aylık seriler
+  const newRegs = m => activeRegs.filter(r=>month(r.created_at||'')===m);
+  const income = m => sum(D.payments.filter(p=>month(p.date)===m), p=>+p.amount);
+  const activeIn = m => new Set(D.attendance.filter(a=>month(a.date)===m && COUNTED.includes(a.status)).map(a=>a.student_id)).size;
+  const doneIn = m => Object.values(X.kur).filter(ki=>ki.complete && month(ki.completeDate)===m);
+  const attIn = (list) => { const b = list.filter(a=>ATT_BASE.includes(a.status)); return pct(b.filter(a=>a.status==='var'||a.status==='telafi').length, b.length); };
+  const P = nextMonth(M,-1);
+  const curStudents = Object.keys(X.curKur).filter(s=>X.curKur[s] && X.curKur[s].start_date <= addDays(T,6));
+  const ws = monday(T);
+  const activeClasses = D.classes.filter(c=>c.active);
+  const occAll = sum(activeClasses, c=>occ(c.id, ws)), capAll = sum(activeClasses, c=>+c.capacity||SET().capacity||5);
+  // devam ettirme: tamamlanan kur sonrası yeni kuru olanlar
+  const contRate = (filterKur) => { const done = Object.values(X.kur).filter(ki=>ki.complete && filterKur(ki.k)); if(!done.length) return {n:0, rate:null};
+    const cont = done.filter(ki=>D.kurs.some(k=>k.student_id===ki.k.student_id && k.seq===ki.k.seq+1 && k.status!=='iptal'));
+    return {n:done.length, rate:pct(cont.length, done.length)}; };
+  const contAll = contRate(()=>true);
+  const leadsM = D.leads.filter(l=>month(l.created_at||'')===M);
+  const leadsConv = leadsM.filter(l=>l.status==='kayit').length;
+
+  const kpi = (label, val, sub='') => `<div class="card" style="padding:12px"><div class="small muted">${label}</div><div class="slot" style="font-size:1.6rem;line-height:1.2">${val}</div><div>${sub}</div></div>`;
+
+  // eğitmenler
+  const since = addDays(T,-60);
+  const ins = D.users.filter(u=>u.role==='instructor' && u.active!==false).map(u=>{
+    const cls = activeClasses.filter(c=>c.instructor_id===u.id);
+    const st = curStudents.filter(s=>insOfClass(X.curKur[s].class_id)===u.id).length;
+    const oc = sum(cls,c=>occ(c.id,ws)), cap = sum(cls,c=>+c.capacity||5);
+    const att = attIn(D.attendance.filter(a=>a.date>=since && insOfClass(a.class_id)===u.id));
+    const done = doneIn(M).filter(ki=>insOfClass(ki.k.class_id)===u.id).length;
+    const cont = contRate(k=>insOfClass(k.class_id)===u.id);
+    return {u, cls:cls.length, st, oc, cap, att, done, cont};
+  }).sort((a,b)=>b.st-a.st);
+  const maxSt = Math.max(...ins.map(x=>x.st),1);
+
+  // şubeler
+  const brs = D.branches.map(b=>{
+    const cls = activeClasses.filter(c=>c.branch_id===b.id);
+    const st = curStudents.filter(s=>db.get('classes',X.curKur[s].class_id)?.branch_id===b.id).length;
+    const oc = sum(cls,c=>occ(c.id,ws)), cap = sum(cls,c=>+c.capacity||5);
+    const nr = newRegs(M).filter(r=>brOfStudent(r.student_id)===b.id).length, nrP = newRegs(P).filter(r=>brOfStudent(r.student_id)===b.id).length;
+    const inc = sum(D.payments.filter(p=>month(p.date)===M && brOfStudent(p.student_id)===b.id),p=>+p.amount);
+    const incP = sum(D.payments.filter(p=>month(p.date)===P && brOfStudent(p.student_id)===b.id),p=>+p.amount);
+    return {b, cls:cls.length, st, oc, cap, nr, nrP, inc, incP};
+  });
+  const maxBr = Math.max(...brs.map(x=>x.st),1);
+  const pkgMix = Object.keys(PKG).map(k=>[PKG[k].ad||k, newRegs(M).filter(r=>r.package===k).length]).filter(x=>x[1]);
+  const fmtK = v => v>=1000 ? (Math.round(v/100)/10).toLocaleString('tr-TR')+'b' : String(v);
+
+  return `
+  <h1>Raporlar</h1>
+  <div class="card daynav"><button class="btn sm" data-act="rpm" data-n="-1" aria-label="Önceki ay">‹</button><div class="grow">${monthName(M)}</div><button class="btn sm" data-act="rpm" data-n="1" aria-label="Sonraki ay">›</button></div>
+  <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+    ${kpi('Şu an aktif öğrenci', curStudents.length, `<span class="small muted">${activeClasses.length} aktif sınıf</span>`)}
+    ${kpi('Bu ay yeni kayıt', newRegs(M).length, delta(newRegs(M).length, newRegs(P).length)+' <span class="small muted">önceki aya göre</span>')}
+    ${kpi('Bu ay gelir', tl(income(M)), delta(income(M), income(P))+' <span class="small muted">önceki aya göre</span>')}
+    ${kpi('Doluluk (bu hafta)', pctTxt(pct(occAll,capAll)), `<span class="small muted">${occAll} / ${capAll} koltuk</span>`)}
+    ${kpi('Derse katılım (son 60 gün)', pctTxt(attIn(D.attendance.filter(a=>a.date>=since))), '<span class="small muted">telafiler dahil</span>')}
+    ${kpi('Sonraki kura devam', pctTxt(contAll.rate), `<span class="small muted">${contAll.n} tamamlanan kurdan</span>`)}
+  </div>
+
+  <div class="grid2">
+    <section class="card"><h2>Yeni kayıtlar (6 ay)</h2>${colChart(months.map(m=>({label:shortM(m), value:newRegs(m).length})), v=>String(v))}</section>
+    <section class="card"><h2>Gelir (6 ay)</h2>${colChart(months.map(m=>({label:shortM(m), value:income(m)})), fmtK)}<div class="small muted">b = bin TL</div></section>
+    <section class="card"><h2>Derse gelen öğrenci (6 ay)</h2>${colChart(months.map(m=>({label:shortM(m), value:activeIn(m)})), v=>String(v))}<div class="small muted">O ay en az bir derse katılan farklı öğrenci sayısı.</div></section>
+    <section class="card"><h2>Tamamlanan kur (6 ay)</h2>${colChart(months.map(m=>({label:shortM(m), value:doneIn(m).length})), v=>String(v))}<div class="small muted">4 dersi ve ödemesi tamamlanan kurlar.</div></section>
+  </div>
+
+  <section class="card"><h2>Eğitmenler</h2>${ins.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Eğitmen</th><th class="r">Sınıf</th><th>Öğrenci</th><th class="r">Doluluk</th><th class="r">Katılım</th><th class="r">Bu ay biten kur</th><th class="r">Devam ettirme</th></tr></thead><tbody>
+    ${ins.map(x=>`<tr><td>${esc(x.u.name)}</td><td class="r num">${x.cls}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap"><span class="num" style="min-width:1.5em">${x.st}</span>${hbar(x.st,maxSt)}</div></td><td class="r num">${pctTxt(pct(x.oc,x.cap))}</td><td class="r num" style="color:${x.att!==null&&x.att<75?'var(--bad)':'inherit'}">${pctTxt(x.att)}</td><td class="r num">${x.done}</td><td class="r num">${pctTxt(x.cont.rate)}${x.cont.n?` <span class="small muted">(${x.cont.n})</span>`:''}</td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="small muted">Katılım: son 60 günde girilen yoklamalarda gelen ya da telafiye gelen oranı (%75 altı kırmızı). Devam ettirme: bu eğitmende kurunu bitirip bir sonraki kura geçen öğrenci oranı, parantezde biten kur sayısı.</div>`:'<div class="empty">Henüz eğitmen eklenmedi.</div>'}</section>
+
+  <section class="card"><h2>Şubeler</h2><div class="scroll"><table class="tbl"><thead><tr><th>Şube</th><th>Aktif öğrenci</th><th class="r">Doluluk</th><th class="r">Yeni kayıt</th><th class="r">Gelir</th></tr></thead><tbody>
+    ${brs.map(x=>`<tr><td>${esc(x.b.name)}<div class="small muted">${x.cls} sınıf</div></td><td><div class="row" style="gap:8px;flex-wrap:nowrap"><span class="num" style="min-width:1.5em">${x.st}</span>${hbar(x.st,maxBr,'var(--gold)')}</div></td><td class="r num">${pctTxt(pct(x.oc,x.cap))}</td><td class="r num">${x.nr}<div>${delta(x.nr,x.nrP)}</div></td><td class="r num">${tl(x.inc)}<div>${delta(x.inc,x.incP)}</div></td></tr>`).join('')}
+  </tbody></table></div><div class="small muted">Değişimler bir önceki aya göre.</div></section>
+
+  <div class="grid2">
+    <section class="card"><h2>Adaylar (${monthName(M)})</h2><div class="list">
+      <div class="item"><span class="grow">Gelen aday</span><span class="num">${leadsM.length}</span></div>
+      <div class="item"><span class="grow">Kayda dönen</span><span class="num">${leadsConv}</span></div>
+      <div class="item"><span class="grow"><b>Dönüşüm oranı</b></span><span class="num"><b>${pctTxt(pct(leadsConv,leadsM.length))}</b></span></div>
+      ${LEAD.filter(([k])=>k!=='kayit').map(([k,t])=>[t,leadsM.filter(l=>l.status===k).length]).filter(x=>x[1]).map(([t,n])=>`<div class="item"><span class="grow small muted">${t}</span><span class="small num">${n}</span></div>`).join('')}
+    </div></section>
+    <section class="card"><h2>Paket dağılımı (${monthName(M)})</h2>${pkgMix.length?`<div class="list">${pkgMix.map(([n,v])=>`<div class="item"><span class="grow">${esc(n)}</span>${hbar(v,Math.max(...pkgMix.map(x=>x[1])),'var(--gold)')}<span class="num" style="min-width:2em;text-align:right">${v}</span></div>`).join('')}</div>`:'<div class="empty">Bu ay kayıt yok.</div>'}</section>
+  </div>`;
+}
 function sheetExpense(){
   return () => `<div class="sheet-h"><h2>Gider ekle</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
   <form class="stack" data-form="expense"><div class="grid2">
@@ -1278,6 +1392,7 @@ document.addEventListener('click', async e => {
     case 'payout': open(sheetPayout(id)); break;
     case 'newexp': open(sheetExpense()); break;
     case 'delexp': await db.del('expenses',id); render(); toast('Gider silindi'); break;
+    case 'rpm': { ui.rpMonth = nextMonth(ui.rpMonth||month(today()), +el.dataset.n); render(); break; }
     case 'ggm': { const [y,m] = (ui.ggMonth||month(today())).split('-').map(Number); const d = new Date(y, m-1+(+el.dataset.n), 1); ui.ggMonth = `${d.getFullYear()}-${pad(d.getMonth()+1)}`; render(); break; }
     case 'newtask': open(sheetTask(el.dataset.k)); break;
     case 'taskt': ui.taskTab = el.dataset.k; render(); break;
