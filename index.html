@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#002111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Boutich Akademi">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}:root{padding-top:0}</style>
+<script>window.BOUTICH_CONFIG = {"supabaseUrl": "https://jtkuvglheqraclvgblhf.supabase.co", "supabaseKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0a3V2Z2xoZXFyYWNsdmdibGhmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NjQ2MjIsImV4cCI6MjExMTU0MDYyMn0.zE6-x37krblzdzOxiFlYSMFpbCCoYKV-v9mY1WS5b8c"};</script>
+<script src="vendor/supabase.js"></script>
+<script>if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));</script>
+</head>
+<body>
+<title>Boutich Akademi</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: uygulama kabuğu. Telefonda altta sekme çubuğu, geniş ekranda solda menü. Kartlarda dikiş çizgisi (kesik kenar) motifi. */
+:root{
+  --bg:#F3F4F1; --surface:#FFFFFF; --surface2:#E9ECE6; --ink:#1B211D; --muted:#5E6A62; --line:#D9DDD5;
+  --accent:#115231; --accent-ink:#FFFFFF; --accent-soft:#E3EEE7; --thread:#9A6B12; --thread-soft:#FBF0D9;
+  --gold:#EFBC56; --brand:#002111; --brand-ink:#F3F4F1;
+  --ok:#2F6B3F; --ok-soft:#E1EEE3; --warn:#8F5F10; --warn-soft:#F7EAD0; --bad:#B23B2E; --bad-soft:#F4DFDA;
+  --f-display:"Inter Tight","Inter",system-ui,sans-serif; --f-brand:"Cormorant Garamond",Georgia,serif; --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1511; --surface:#152019; --surface2:#1C2A22; --ink:#E5ECE7; --muted:#93A69A; --line:#26372D;
+  --accent:#7CC39B; --accent-ink:#08170F; --accent-soft:#173325; --thread:#EFBC56; --thread-soft:#3A2F14;
+  --gold:#EFBC56; --brand:#00170C; --brand-ink:#F3F4F1;
+  --ok:#6FC08A; --ok-soft:#173325; --warn:#E2B25A; --warn-soft:#3A2D12; --bad:#F08A82; --bad-soft:#3D1D1B; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1511; --surface:#152019; --surface2:#1C2A22; --ink:#E5ECE7; --muted:#93A69A; --line:#26372D;
+  --accent:#7CC39B; --accent-ink:#08170F; --accent-soft:#173325; --thread:#EFBC56; --thread-soft:#3A2F14;
+  --gold:#EFBC56; --brand:#00170C; --brand-ink:#F3F4F1;
+  --ok:#6FC08A; --ok-soft:#173325; --warn:#E2B25A; --warn-soft:#3A2D12; --bad:#F08A82; --bad-soft:#3D1D1B; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:1.55rem} h2{font-size:1.15rem} h3{font-size:1rem}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)} .small{font-size:.84rem}
+.app{display:grid;grid-template-columns:1fr;min-height:100%}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--brand);color:var(--brand-ink);border-bottom:2px solid var(--gold);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px;
+  display:flex;align-items:center;gap:12px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--brand)}
+.brand{display:flex;align-items:center;gap:10px;line-height:1}
+.brand img{height:30px;width:auto;flex:none}
+.brand b{font-family:var(--f-brand);font-weight:700;font-size:1.35rem;letter-spacing:.18em;color:var(--gold)}
+.brand small{display:block;font-family:var(--f-body);font-size:.66rem;letter-spacing:.32em;text-transform:uppercase;color:var(--brand-ink);opacity:.8;margin-top:3px}
+.top .who label{color:var(--brand-ink)!important;opacity:.8}
+.top .who select{background:#0A2E1C;border-color:#245a3c;color:#fff}
+.top .btn.ghost{color:var(--gold)}
+.who{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
+.who select{max-width:210px}
+.demo{background:var(--warn-soft);color:var(--warn);font-size:.8rem;padding-block:6px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 96px;
+  display:flex;flex-direction:column;gap:18px;max-width:980px;width:100%;margin:0 auto;min-width:0}
+.side{display:none}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:flex;
+  padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 9px;font-size:.72rem;color:var(--muted);text-decoration:none;position:relative}
+.tabs a svg{width:22px;height:22px}
+.tabs a.on{color:var(--accent);font-weight:600}
+.dot{position:absolute;top:4px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;background:var(--gold);color:#002111;font-size:.68rem;display:grid;place-items:center;padding:0 4px;font-weight:600}
+@media (min-width:900px){
+  .app{grid-template-columns:230px 1fr}
+  .top{grid-column:1/-1}
+  .side{display:flex;flex-direction:column;gap:2px;padding:16px 10px;border-right:1px solid var(--line);background:var(--surface);position:sticky;top:57px;height:calc(100vh - 57px);overflow:auto}
+  .side a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;color:var(--ink);text-decoration:none;position:relative}
+  .side a svg{width:19px;height:19px;color:var(--muted)}
+  .side a.on{background:var(--accent-soft);color:var(--accent);font-weight:600;box-shadow:inset 3px 0 0 var(--gold)}
+  .side a.on svg{color:var(--accent)}
+  .side .dot{position:static;margin-left:auto}
+  .tabs{display:none}
+  main{padding-block:24px 48px}
+}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.stack{display:flex;flex-direction:column;gap:10px}
+.grid2{display:grid;grid-template-columns:1fr;gap:12px}
+@media (min-width:640px){.grid2{grid-template-columns:1fr 1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;min-width:0}
+.card.stitch{border:1.5px dashed var(--line);outline:4px solid var(--surface);outline-offset:-6px}
+.card h2{margin-bottom:8px}
+.list{display:flex;flex-direction:column}
+.item{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line);min-width:0}
+.item:first-child{border-top:0}
+.item .grow > *{overflow-wrap:anywhere}
+.item.tap{cursor:pointer}
+.item.tap:hover{background:linear-gradient(90deg,transparent,var(--surface2),transparent)}
+.title{font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 9px;font-size:.76rem;font-weight:600;white-space:nowrap;background:var(--surface2);color:var(--muted)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)} .pill.acc{background:var(--accent-soft);color:var(--accent)}
+.pill.thr{background:var(--thread-soft);color:var(--thread)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:500;text-decoration:none;color:var(--ink);min-height:40px}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.sm{padding:5px 10px;min-height:32px;font-size:.86rem}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--accent)}
+.btn.danger{color:var(--bad)}
+.btn:focus-visible,.seg button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:.84rem;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.seg button{border:0;background:var(--surface);padding:8px 11px;cursor:pointer;font-size:.86rem;font-weight:500;min-height:38px}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button.on-var{background:var(--ok);color:#fff}
+.seg button.on-yok{background:var(--bad);color:#fff}
+.seg button.on-izinli{background:var(--warn);color:#fff}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.84rem;color:var(--muted);font-weight:500;min-width:0}
+label.f > input,label.f > select,label.f > textarea{color:var(--ink);font-size:15px}
+input,select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 10px;width:100%;min-height:40px}
+textarea{min-height:76px;resize:vertical}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:2px}
+.kpi b{font-family:var(--f-display);font-size:1.5rem;font-variant-numeric:tabular-nums}
+.kpi span{font-size:.8rem;color:var(--muted)}
+.kpi.alert b{color:var(--thread)}
+.stitches{display:inline-flex;gap:3px;align-items:center}
+.stitches i{width:11px;height:4px;border-radius:2px;background:var(--line)}
+.stitches i.on{background:var(--gold)}
+.sheet-bg{position:fixed;inset:0;background:rgba(10,16,24,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:16px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
+@media (min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:16px}}
+.sheet-h{display:flex;align-items:center;gap:10px}
+.sheet-h h2{flex:1}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;font-size:.9rem;max-width:90vw}
+.empty{padding:18px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:var(--r)}
+.thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;flex:none;border:1px solid var(--line)}
+.preview{max-height:220px;border-radius:10px;border:1px solid var(--line);object-fit:contain;background:var(--surface2)}
+.money{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl{width:100%;border-collapse:collapse;font-size:.9rem}
+.tbl td,.tbl th{padding:7px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+.tbl th{font-size:.76rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em;border-top:0}
+.tbl td.r,.tbl th.r{text-align:right}
+.scroll{overflow-x:auto}
+.daynav{display:flex;align-items:center;gap:8px}
+.daynav .grow{text-align:center;font-weight:600}
+.hint{background:var(--accent-soft);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:.88rem}
+.grid-t{border-collapse:separate;border-spacing:4px;width:100%;min-width:520px}
+.grid-t th{font-size:.76rem;color:var(--muted);font-weight:600;text-align:center}
+.grid-t th.slot{font-size:.86rem;color:var(--ink);text-align:right;padding-right:4px}
+.gc{text-align:center;border-radius:8px;height:46px;font-size:.78rem}
+.gc button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:46px;border-radius:8px}
+.gc button:disabled{cursor:default;opacity:.55}
+.gc button:focus-visible{outline:2px solid var(--accent)}
+.gc b{font-variant-numeric:tabular-nums;font-size:.9rem}
+.gc span{font-size:.68rem;opacity:.8;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc.none{color:var(--line)} .gc.pas{background:var(--surface2);color:var(--muted)}
+.gc.free,.lg.free{background:var(--accent-soft);color:var(--accent)}
+.gc.some,.lg.some{background:var(--ok-soft);color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.gc.warn,.lg.warn{background:var(--warn-soft);color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
+.gc.full,.lg.full{background:var(--bad-soft);color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.lg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.slot{font-family:var(--f-display);font-weight:700;font-size:1.05rem;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+</style>
+
+<div id="app"></div>
+
+<script>
+/* ================= Boutich Akademi ================= */
+const CFG = window.BOUTICH_CONFIG || null;     // {supabaseUrl, supabaseKey} yayında dolu olur
+const DEMO = !CFG;
+const LS_KEY = 'boutich-akademi-demo-v1';
+
+const DEFAULT_SETTINGS = {id:'main', packages:{
+  temel:{ad:'Temel Dikiş (1 kur)', fiyat:6000, kur:1},
+  '3ay':{ad:'Orta / İleri 3 aylık (3 kur)', fiyat:15500, kur:3},
+  '6ay':{ad:'Orta / İleri 6 aylık (6 kur)', fiyat:30000, kur:6},
+}, bonus2:200, bonus3:300, capacity:5, max_capacity:6};
+const SET = () => D.settings?.[0] || DEFAULT_SETTINGS;
+const PKG = new Proxy({}, {get:(_,k)=>SET().packages[k], ownKeys:()=>Reflect.ownKeys(SET().packages), getOwnPropertyDescriptor:(_,k)=>({enumerable:true,configurable:true,value:SET().packages[k]})});
+const DERS_PER_KUR = 4;
+const SLOTS = ['10:00','12:30','15:00','17:30','20:00'];
+const GUN = ['','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
+const LEVEL = {temel:'Temel', orta:'Orta', ileri:'İleri'};
+const LEAD = [['yeni','Yeni','acc'],['aranacak','Aranacak','thr'],['arandi','Arandı, düşünüyor',''],['rezervasyon','Rezervasyon bekliyor','warn'],['kapora','Kapora bekleniyor','warn'],['kayit','Kayıt oldu','ok'],['vazgecti','Vazgeçti','']];
+const LEADMAP = Object.fromEntries(LEAD.map(x=>[x[0],x]));
+const METHOD = {havale:'Havale / EFT', kart:'Kredi kartı', elden:'Elden nakit'};
+const BONUS = seq => seq>=3 ? +SET().bonus3 : seq===2 ? +SET().bonus2 : 0;
+const GIDER = ['Kira','Elektrik / su / doğalgaz','Malzeme / kumaş','Makine bakım','Reklam (Meta)','Personel','Diğer'];
+const PAYTYPE = {per_student:'Kur tamamlayan öğrenci başı', monthly:'Aylık sabit', weekly:'Haftalık sabit', daily:'Günlük sabit'};
+const COUNTED = ['var','telafi','ek'];
+const TABLES = ['settings','branches','users','classes','leads','students','registrations','kurs','attendance','payments','bank_txs','payouts','tasks','expenses'];
+
+/* ---------- yardımcılar ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id'+Math.random().toString(36).slice(2)+Date.now().toString(36));
+const pad = n => String(n).padStart(2,'0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
+const addDays = (s,n) => { const d = parse(s); d.setDate(d.getDate()+n); return iso(d); };
+const today = () => iso(new Date());
+const wday = s => { const g = parse(s).getDay(); return g===0 ? 7 : g; };
+const fdate = s => s ? parse(s).toLocaleDateString('tr-TR',{day:'numeric',month:'short'}) : '';
+const fdateL = s => s ? parse(s).toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'}) : '';
+const tl = n => (Math.round(n||0)).toLocaleString('tr-TR') + ' TL';
+const month = s => s.slice(0,7);
+const monthName = m => { const [y,mm] = m.split('-').map(Number); return new Date(y,mm-1,1).toLocaleDateString('tr-TR',{month:'long',year:'numeric'}); };
+const norm = s => String(s||'').toLocaleUpperCase('tr-TR').replace(/İ/g,'I').replace(/Ş/g,'S').replace(/Ğ/g,'G').replace(/Ü/g,'U').replace(/Ö/g,'O').replace(/Ç/g,'C').replace(/[^A-Z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+const phoneFmt = p => { const d = String(p||'').replace(/\D/g,'').replace(/^90/,'').replace(/^0/,''); return d.length===10 ? `0${d.slice(0,3)} ${d.slice(3,6)} ${d.slice(6,8)} ${d.slice(8)}` : (p||''); };
+const by = (k) => (a,b) => (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0);
+const sum = (arr,f) => arr.reduce((s,x)=>s+(f?f(x):x),0);
+const parseTL = s => Number(String(s).replace(/\./g,'').replace(',','.'));
+
+/* ---------- veri katmanı ---------- */
+let D = Object.fromEntries(TABLES.map(t=>[t,[]]));
+let ME = null;           // giriş yapan kişi (users satırı)
+let sb = null;           // supabase istemcisi
+
+const local = {
+  async load(){ try{ const s = localStorage.getItem(LS_KEY); if(s){ D = Object.assign(D, JSON.parse(s)); return true; } }catch(e){} return false; },
+  save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(D)); }catch(e){} },
+  async ins(){ this.save(); }, async upd(){ this.save(); }, async del(){ this.save(); },
+};
+const remote = {
+  async load(){ for(const t of TABLES){ const {data,error} = await sb.from(t).select('*'); if(error) throw error; D[t] = data||[]; } return true; },
+  async ins(t,row){ const {error} = await sb.from(t).insert(row); if(error) throw error; },
+  async upd(t,id,patch){ const {error} = await sb.from(t).update(patch).eq('id',id); if(error) throw error; },
+  async del(t,id){ const {error} = await sb.from(t).delete().eq('id',id); if(error) throw error; },
+};
+const backend = DEMO ? local : remote;
+const db = {
+  get:(t,id)=>D[t].find(r=>r.id===id),
+  async ins(t,row){ row.id = row.id || uid(); D[t].push(row); try{ await backend.ins(t,row); }catch(e){ D[t]=D[t].filter(r=>r!==row); fail(e); throw e; } return row; },
+  async upd(t,id,patch){ const r = db.get(t,id); const old = {...r}; Object.assign(r,patch); try{ await backend.upd(t,id,patch); }catch(e){ Object.assign(r,old); fail(e); throw e; } return r; },
+  async del(t,id){ const old = D[t]; D[t] = D[t].filter(r=>r.id!==id); try{ await backend.del(t,id); }catch(e){ D[t]=old; fail(e); throw e; } },
+};
+function fail(e){ console.error(e); toast('Kaydedilemedi: ' + (e.message||'bağlantı sorunu') + '. Tekrar deneyin.'); }
+
+/* ---------- örnek veri (sadece deneme sürümü) ---------- */
+function seed(){
+  const T0 = today();
+  D = Object.fromEntries(TABLES.map(t=>[t,[]]));
+  const B = [['b1','Ayrancı'],['b2','İncek'],['b3','Batıkent']].map(([id,name])=>({id,name}));
+  D.branches = B;
+  D.settings = [JSON.parse(JSON.stringify(DEFAULT_SETTINGS))];
+  D.users = [
+    {id:'u1',name:'Nurettin',role:'admin',phone:'',active:true},
+    {id:'u2',name:'Mustafa',role:'staff',phone:'',active:true},
+    {id:'u3',name:'Almira',role:'staff',phone:'',active:true},
+    {id:'e1',name:'Zeynep Hoca (örnek)',role:'instructor',phone:'0532 000 00 01',pay_type:'per_student',fee_per_student:1500,monthly_fee:0,active:true},
+    {id:'e2',name:'Elif Hoca (örnek)',role:'instructor',phone:'0532 000 00 02',pay_type:'per_student',fee_per_student:1500,monthly_fee:0,active:true},
+    {id:'e3',name:'Derya Hoca (örnek)',role:'instructor',phone:'0532 000 00 03',pay_type:'monthly',fee_per_student:0,monthly_fee:20000,active:true},
+  ];
+  const C = (id,b,w,t,e,l,a=true)=>({id,branch_id:b,weekday:w,time:t,instructor_id:e,level:l,capacity:5,active:a});
+  const M1 = month(addDays(T0,-35));
+  D.users.forEach(u=>u.start_month = M1);
+  D.classes = [
+    C('c1','b1',1,'10:00','e1','temel'), C('c2','b1',4,'17:30','e1','temel'), C('c3','b1',6,'12:30','e1','orta'),
+    C('c4','b2',2,'15:00','e2','temel'), C('c5','b2',5,'20:00','e2','ileri'),
+    C('c6','b3',3,'10:00','e3','temel'), C('c7','b3',7,'15:00','e3','temel',false), C('c8','b3',6,'17:30','e3','orta'),
+  ];
+  // ilk ders tarihi: sınıfın günü, bugünden n hafta önce
+  const firstOn = (cls, weeksAgo) => { let d = addDays(T0, -7*weeksAgo); while(wday(d)!==cls.weekday) d = addDays(d,-1); return d; };
+  let r = 7; const rnd = () => (r = (r*9301+49297)%233280)/233280;
+  const S = [
+    // ad, tel, sınıf, paket, kaç hafta önce başladı, ödemeler [tutar, gün farkı, yöntem, alan], devamsızlık indexleri, önceki kur var mı
+    ['Ayşe Demir (örnek)','05321112233','c1','temel',4,[[1000,-30,'havale'],[5000,-20,'elden','e1']],[],0],
+    ['Fatma Kaya (örnek)','05332223344','c1','temel',2,[[1000,-16,'havale']],[1],0],
+    ['Hülya Arslan (örnek)','05343334455','c2','temel',3,[[6000,-22,'kart']],[],0],
+    ['Merve Şahin (örnek)','05354445566','c2','temel',1,[],[],0],
+    ['Selin Yıldız (örnek)','05365556677','c3','3ay',6,[[7750,-44,'havale'],[7750,-14,'elden','e1']],[2],1],
+    ['Gülay Öztürk (örnek)','05376667788','c4','temel',4,[[1000,-31,'havale'],[2500,-24,'elden','e2'],[2500,-17,'elden','e2']],[],0],
+    ['Nesrin Aydın (örnek)','05387778899','c4','temel',2,[[3000,-14,'kart']],[],0],
+    ['Derya Koç (örnek)','05398889900','c5','6ay',3,[[15000,-21,'havale']],[],2],
+    ['Sibel Kurt (örnek)','05301234567','c6','temel',4,[[6000,-29,'elden','e3']],[],0],
+    ['Ebru Çelik (örnek)','05312345678','c6','temel',2,[[1000,-15,'havale']],[0],0],
+    ['Zehra Polat (örnek)','05323456789','c8','temel',4,[[1000,-31,'havale'],[5000,-10,'havale']],[],0],
+  ];
+  S.forEach(([name,phone,cid,pk,weeks,pays,absent,prevKurs],i)=>{
+    const cls = D.classes.find(c=>c.id===cid);
+    const st = {id:'s'+i,created_at:addDays(T0,-7*weeks-3),name,phone,payer_names:'',branch_id:cls.branch_id,notes:'',lead_id:null,user_id:null};
+    D.students.push(st);
+    // geçmiş kurlar (devam eden öğrenci): tamamlanmış ve ödenmiş
+    for(let p=0;p<prevKurs;p++){
+      const start = firstOn(cls, weeks + 4*(prevKurs-p));
+      const reg = {id:`r${i}p${p}`,student_id:st.id,package:'temel',price:6000,kur_count:1,created_at:start,status:'aktif'};
+      D.registrations.push(reg);
+      const k = {id:`k${i}p${p}`,registration_id:reg.id,student_id:st.id,class_id:cid,seq:p+1,idx:1,start_date:start,status:'aktif'};
+      D.kurs.push(k);
+      for(let l=0;l<4;l++) D.attendance.push({id:uid(),kur_id:k.id,student_id:st.id,class_id:cid,date:addDays(start,7*l),status:'var',by:cls.instructor_id});
+      D.payments.push({id:uid(),student_id:st.id,registration_id:reg.id,amount:6000,date:start,method:'havale',holder_id:null,handed:null,note:''});
+    }
+    const P = PKG[pk];
+    const start = firstOn(cls, weeks);
+    const reg = {id:'r'+i,student_id:st.id,package:pk,price:P.fiyat,kur_count:P.kur,created_at:start,status:'aktif'};
+    D.registrations.push(reg);
+    for(let k=1;k<=P.kur;k++){
+      D.kurs.push({id:`k${i}_${k}`,registration_id:reg.id,student_id:st.id,class_id:cid,seq:prevKurs+k,idx:k,start_date:addDays(start,28*(k-1)),status:'aktif'});
+    }
+    // yoklama: geçmiş dersler
+    let d = start, n = 0, kurN = 1, inKur = 0;
+    while(d < T0 && n < 30){
+      const kid = `k${i}_${kurN}`;
+      const status = absent.includes(n) ? (rnd()<.5?'yok':'izinli') : 'var';
+      D.attendance.push({id:uid(),kur_id:kid,student_id:st.id,class_id:cid,date:d,status,by:cls.instructor_id});
+      if(COUNTED.includes(status)) inKur++;
+      if(inKur>=4){ kurN++; inKur=0; if(kurN>P.kur) break; }
+      d = addDays(d,7); n++;
+    }
+    pays.forEach(([amt,off,m,holder])=>{
+      const handed = m==='elden' ? (holder && holder.startsWith('e') ? (rnd()<.5?'yok':'teslim_edildi') : 'onaylandi') : null;
+      D.payments.push({id:uid(),student_id:st.id,registration_id:reg.id,amount:amt,date:addDays(T0,off),method:m,holder_id:holder||null,handed,handed_to:handed==='teslim_edildi'?'u1':null,note:''});
+    });
+  });
+  // Fatma'nın telafisi: kendi eğitmeninin başka sınıfında
+  D.attendance.push({id:uid(),kur_id:'k1_1',student_id:'s1',class_id:'c2',date:addDays(firstOn(D.classes[1],1),0),status:'telafi',by:'e1'});
+  D.leads = [
+    {id:'l1',created_at:addDays(T0,-1),name:'',phone:'05441112233',branch_id:'b1',interest:'temel',status:'aranacak',call_on:T0,notes:'Instagram mesajı, hafta içi sabah istiyor',image:null,created_by:'u1'},
+    {id:'l2',created_at:addDays(T0,-3),name:'Canan (örnek)',phone:'05452223344',branch_id:'b2',interest:'temel',status:'rezervasyon',call_on:addDays(T0,1),notes:'Salı 15:00 sınıfını sordu',image:null,created_by:'u2'},
+    {id:'l3',created_at:addDays(T0,-5),name:'Tuba Er (örnek)',phone:'05463334455',branch_id:'b3',interest:'orta',status:'kapora',call_on:T0,notes:'Kapora atacağını söyledi',image:null,created_by:'u3'},
+    {id:'l4',created_at:addDays(T0,-2),name:'Melek (örnek)',phone:'05474445566',branch_id:'b1',interest:'temel',status:'arandi',call_on:addDays(T0,3),notes:'Eşiyle konuşup dönecek',image:null,created_by:'u1'},
+    {id:'l5',created_at:T0,name:'',phone:'05485556677',branch_id:null,interest:'temel',status:'yeni',call_on:null,notes:'',image:null,created_by:'u1'},
+  ];
+  D.tasks = [
+    {id:'g1',kind:'talep',title:'Ayrancı 3 numaralı makinenin masurası takılıyor',body:'Cumartesi derste fark ettim, servis gerekebilir.',from_id:'e1',to_id:null,status:'acik',due:null,created_at:addDays(T0,-1)},
+    {id:'g2',kind:'gorev',title:'Kapora bekleyen Tuba Hanım\'ı ara',body:'',from_id:'u1',to_id:'u3',status:'acik',due:T0,created_at:addDays(T0,-1)},
+    {id:'g3',kind:'gorev',title:'Batıkent sınıfı için kumaş listesini hazırla',body:'14 Aralık açılış dersleri için',from_id:'u1',to_id:'e3',status:'acik',due:addDays(T0,5),created_at:addDays(T0,-2)},
+  ];
+  D.payouts = [];
+  D.expenses = [
+    {id:'x1',date:addDays(T0,-25),category:'Kira',branch_id:'b1',amount:25000,note:'Ayrancı kira (örnek)',by:'u1'},
+    {id:'x2',date:addDays(T0,-12),category:'Reklam (Meta)',branch_id:null,amount:7500,note:'Kasım reklamları (örnek)',by:'u1'},
+    {id:'x3',date:addDays(T0,-6),category:'Malzeme / kumaş',branch_id:'b2',amount:3200,note:'Temel eğitim kumaşları (örnek)',by:'u2'},
+  ];
+  { // erken rezervasyon örneği
+    const c = D.classes[0]; let d = addDays(T0,14); while(wday(d)!==c.weekday) d = addDays(d,1);
+    D.students.push({id:'sx',created_at:T0,name:'Canan Öz (örnek, erken rezervasyon)',phone:'05452223399',payer_names:'',branch_id:c.branch_id,notes:'',lead_id:null,user_id:null});
+    D.registrations.push({id:'rx',student_id:'sx',package:'temel',price:6000,kur_count:1,created_at:T0,status:'aktif'});
+    D.kurs.push({id:'kx',registration_id:'rx',student_id:'sx',class_id:c.id,seq:1,idx:1,start_date:d,status:'aktif'});
+    D.payments.push({id:uid(),student_id:'sx',registration_id:'rx',amount:1000,date:T0,method:'havale',holder_id:null,handed:null,note:'Kapora'});
+  }
+  D.bank_txs = [
+    {id:'t1',date:addDays(T0,-1),bank:'DenizBank',sender:'NESRİN AYDIN',description:'',amount:3000,status:'bekliyor',payment_id:null,source:'örnek'},
+    {id:'t2',date:addDays(T0,-1),bank:'İş Bankası',sender:'KEMAL ŞAHİN',description:'MERVE DİKİŞ KURSU',amount:6000,status:'bekliyor',payment_id:null,source:'örnek'},
+    {id:'t3',date:addDays(T0,-2),bank:'DenizBank',sender:'ORHAN BULUT',description:'',amount:1000,status:'bekliyor',payment_id:null,source:'örnek'},
+  ];
+  local.save();
+}
+
+/* ---------- hesaplamalar ---------- */
+function derive(){
+  const X = {attByKur:{}, payByReg:{}, kur:{}, curKur:{}, regPaid:{}};
+  for(const a of D.attendance) (X.attByKur[a.kur_id] ||= []).push(a);
+  for(const k in X.attByKur) X.attByKur[k].sort(by('date'));
+  for(const p of D.payments) if(p.registration_id) (X.payByReg[p.registration_id] ||= []).push(p);
+  for(const k in X.payByReg) X.payByReg[k].sort(by('date'));
+  for(const r of D.registrations) X.regPaid[r.id] = sum(X.payByReg[r.id]||[], p=>Number(p.amount));
+  for(const k of D.kurs){
+    const reg = db.get('registrations',k.registration_id);
+    const att = (X.attByKur[k.id]||[]).filter(a=>COUNTED.includes(a.status));
+    const lessons = att.length;
+    const need = reg ? Math.round(reg.price * k.idx / reg.kur_count) : 0;
+    let acc = 0, paidDate = null;
+    for(const p of (X.payByReg[k.registration_id]||[])){ acc += Number(p.amount); if(acc >= need - 0.5){ paidDate = p.date; break; } }
+    if(need<=0) paidDate = k.start_date;
+    const lessonsDate = lessons>=DERS_PER_KUR ? att[DERS_PER_KUR-1].date : null;
+    const complete = k.status!=='iptal' && !!lessonsDate && !!paidDate;
+    X.kur[k.id] = {k, reg, lessons, paid: !!paidDate, need, complete, completeDate: complete ? (lessonsDate>paidDate?lessonsDate:paidDate) : null, endDate:addDays(k.start_date,27)};
+  }
+  const kursBy = {};
+  for(const k of D.kurs) if(k.status!=='iptal') (kursBy[k.student_id] ||= []).push(k);
+  for(const s in kursBy){ const ks = kursBy[s].sort((a,b)=>a.seq-b.seq); X.curKur[s] = ks.find(k=>X.kur[k.id].lessons<DERS_PER_KUR) || null; X[s+'_all'] = ks; }
+  X.kursOf = s => X[s+'_all'] || [];
+  X.balance = s => sum(D.registrations.filter(r=>r.student_id===s && r.status!=='iptal'), r=>r.price - X.regPaid[r.id]);
+  X.studentClass = s => { const k = X.curKur[s]; return k ? db.get('classes',k.class_id) : null; };
+  return X;
+}
+let X = null;
+
+function roster(classId, date){
+  // sınıfın o günkü listesi: bu sınıfta güncel kuru olanlar + o gün bu sınıfa yoklaması girilenler (telafi/ek)
+  const rows = [];
+  const seen = new Set();
+  for(const a of D.attendance.filter(a=>a.class_id===classId && a.date===date)){
+    const k = db.get('kurs',a.kur_id); if(!k) continue;
+    rows.push({k, att:a, guest: k.class_id!==classId}); seen.add(a.student_id);
+  }
+  for(const s in X.curKur){
+    const k = X.curKur[s]; if(!k || k.class_id!==classId || seen.has(s)) continue;
+    if(k.start_date > addDays(date,6)) continue;
+    rows.push({k, att:null, guest:false}); seen.add(s);
+  }
+  return rows.sort((a,b)=> (a.guest-b.guest) || stName(a.k.student_id).localeCompare(stName(b.k.student_id),'tr'));
+}
+const stName = id => db.get('students',id)?.name || '?';
+const usName = id => db.get('users',id)?.name || '';
+const brName = id => db.get('branches',id)?.name || '';
+const clsLabel = c => c ? `${brName(c.branch_id)} · ${GUN[c.weekday]} ${c.time}` : '';
+const monday = d => addDays(d, 1-wday(d));
+function occ(cid, weekStart){
+  // o hafta bu sınıfta dersi olan öğrenciler (erken rezervasyonlar dahil)
+  const we = addDays(weekStart,6); const ids = new Set();
+  for(const k of D.kurs){
+    if(k.class_id!==cid || k.status==='iptal') continue;
+    const ki = X.kur[k.id]; if(!ki) continue;
+    if(k.start_date > we) continue;
+    const finished = ki.lessons>=DERS_PER_KUR ? (X.attByKur[k.id]||[]).filter(a=>COUNTED.includes(a.status))[DERS_PER_KUR-1].date : null;
+    if(finished && finished < weekStart) continue;
+    if(!finished && ki.endDate < weekStart && k !== X.curKur[k.student_id]) continue;
+    ids.add(k.student_id);
+  }
+  return ids.size;
+}
+const classLoad = (cid, date) => occ(cid, monday(date || today()));
+const maxCap = () => +SET().max_capacity || 6;
+
+/* ---------- banka maili okuma ---------- */
+function parseBank(text){
+  const out = []; const t = text.replace(/ /g,' ').replace(/[ \t]+/g,' ');
+  const dmy = s => { const m = s.match(/(\d{2})[./](\d{2})[./](\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : today(); };
+  let m;
+  const reDenizFast = /(\d{2}\.\d{2}\.\d{4})[^\n]*?\s([A-ZÇĞİÖŞÜa-zçğıöşü .]+?)\s+göndericisinden[^\n]*?([\d.]+,\d{2})\s*TL/g;
+  while((m = reDenizFast.exec(t))) out.push({bank:'DenizBank',date:dmy(m[1]),sender:m[2].replace(/^.*?'?da\s+/,'').trim(),description:'',amount:parseTL(m[3])});
+  const reDenizEft = /(\d{2}\.\d{2}\.\d{4})\s+tarihinde\s+(.+?)\s+tarafından[^\n]*?([\d.]+,\d{2})\s*TRY/g;
+  while((m = reDenizEft.exec(t))) out.push({bank:'DenizBank',date:dmy(m[1]),sender:m[2].trim(),description:'',amount:parseTL(m[3])});
+  const reIs = /([\d.]+,\d{2})\s*TL para geldi[\s\S]*?Tarihi\s*\/\s*Saati:\s*(\d{2}\/\d{2}\/\d{4})[\s\S]*?Gönderen\s*\/\s*Açıklama:\s*([^\n]+)/g;
+  while((m = reIs.exec(t))){ const parts = m[3].split('*'); out.push({bank:'İş Bankası',date:dmy(m[2]),sender:parts[0].trim(),description:parts.slice(1).join(' ').trim(),amount:parseTL(m[1])}); }
+  const reYkb = /(\d{2}\/\d{2}\/\d{4})[\d: ]*tarihinde,?\s*(.+?)\s+isimli\/unvanlı kişiden\s*([\d.]+,\d{2})\s*TL/g;
+  while((m = reYkb.exec(t))) out.push({bank:'Yapı Kredi',date:dmy(m[1]),sender:m[2].trim(),description:'',amount:parseTL(m[3])});
+  return out;
+}
+function bankCandidates(tx){
+  const hay = new Set(norm(tx.sender+' '+tx.description).split(' '));
+  const res = [];
+  for(const s of D.students){
+    const names = [s.name.replace(/\(.*?\)/g,''), ...(s.payer_names||'').split(',')].map(norm).filter(Boolean);
+    let best = 0;
+    for(const n of names){ const tk = n.split(' ').filter(w=>w.length>1); if(!tk.length) continue; const hit = tk.filter(w=>hay.has(w)).length; const sc = hit===tk.length && tk.length>=2 ? 3 : hit>=2 ? 2 : hit===1 ? 1 : 0; best = Math.max(best, sc); }
+    if(!best) continue;
+    const bal = X.balance(s.id);
+    if(bal>0 && tx.amount<=bal+1) best += .5;
+    res.push({s, score:best, bal});
+  }
+  return res.sort((a,b)=>b.score-a.score).slice(0,4);
+}
+function autoIgnore(tx){ const s = norm(tx.sender+' '+tx.description); return /SARP GRUP|KENDINE/.test(s) || tx.amount >= 50000; }
+async function matchTx(tx, studentId){
+  const reg = openReg(studentId);
+  const p = await db.ins('payments',{student_id:studentId,registration_id:reg?.id||null,amount:tx.amount,date:tx.date,method:'havale',holder_id:null,handed:null,note:`${tx.bank}: ${tx.sender}`,bank_tx_id:tx.id,by:ME.id});
+  await db.upd('bank_txs',tx.id,{status:'eslesti',payment_id:p.id,student_id:studentId});
+}
+function openReg(studentId){
+  const regs = D.registrations.filter(r=>r.student_id===studentId && r.status!=='iptal').sort(by('created_at'));
+  return regs.find(r=>X.regPaid[r.id] < r.price) || regs[regs.length-1] || null;
+}
+
+/* ---------- ekran görüntüsü / metinden aday bilgisi ---------- */
+function extractLead(text){
+  const out = {};
+  const ph = text.match(/(?:\+?90[\s-]?)?0?\s?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}/);
+  if(ph) out.phone = phoneFmt(ph[0]);
+  const stop = /merhaba|selam|rezervasyon|fiyat|bilgi|kurs|dikiş|eğitim|mesaj|instagram|facebook|bugün|dün|teşekkür|saat|şube|ayrancı|incek|batıkent|messenger|aktif|görüldü/i;
+  for(const line of text.split(/\n/)){
+    const l = line.trim();
+    if(/^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+(\s[A-ZÇĞİÖŞÜ][a-zçğıöşü]+){1,2}$/.test(l) && !stop.test(l)){ out.name = l; break; }
+  }
+  const br = text.match(/ayrancı|incek|batıkent/i);
+  if(br){ const b = D.branches.find(b=>norm(b.name)===norm(br[0])); if(b) out.branch_id = b.id; }
+  return out;
+}
+function shrinkImage(file){
+  return new Promise((res,rej)=>{ const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const img = new Image(); img.onload = () => { const k = Math.min(1, 900/Math.max(img.width,img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k); c.getContext('2d').drawImage(img,0,0,c.width,c.height); res(c.toDataURL('image/jpeg',.72)); }; img.onerror = rej; img.src = fr.result; }; fr.readAsDataURL(file); });
+}
+async function ocr(dataUrl){
+  if(DEMO) throw new Error('demo');
+  if(!window.Tesseract){ await new Promise((res,rej)=>{ const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+  const r = await Tesseract.recognize(dataUrl, 'tur');
+  return r.data.text;
+}
+
+/* ---------- arayüz durumu ---------- */
+const ui = { sheet:null, leadFilter:'aktif', stuQ:'', payTab:'borc', bankTab:'bekliyor', hkMonth:month(today()), day:today(), openClass:null, draft:{} };
+const ROLE = {admin:'Yönetici', staff:'Kayıt takip sorumlusu', instructor:'Eğitmen'};
+const isAdmin = () => ME?.role==='admin' || ME?.role==='staff';   // ofis ekranlarını görür
+const isBoss = () => ME?.role==='admin';                          // para, hakediş, ayarlar
+const BOSS_ONLY = ['hakedis','gelirgider','ekip','ayarlar'];
+const ROUTES_ADMIN = [
+  ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
+  ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['ayarlar','Ayarlar','gear'],
+];
+const ROUTES_INS = [['dersler','Derslerim','check'],['ogrencilerim','Öğrencilerim','users'],['kasam','Kasam','cash'],['gorevler','Görev / Talep','task']];
+const TAB_ADMIN = ['ozet','adaylar','ogrenciler','odemeler','menu'];
+const myRoutes = () => isAdmin() ? ROUTES_ADMIN.filter(r=>isBoss() || !BOSS_ONLY.includes(r[0])) : ROUTES_INS;
+function route(){ const h = (location.hash||'').slice(1); const list = myRoutes(); return list.some(r=>r[0]===h) || h==='menu' ? h : list[0][0]; }
+
+const ICON = {
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  lead:'<path d="M4 5h16v11H8l-4 4z"/><path d="M8 10h8"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.5 3.5 5.2"/>',
+  money:'<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/>',
+  check:'<rect x="3.5" y="4.5" width="17" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M8 13l2.6 2.6L16 10.5"/>',
+  grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  cash:'<path d="M3 8h18v10H3z"/><path d="M6 5h12"/><path d="M12 11v4"/>',
+  bank:'<path d="M3 9l9-5 9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  calc:'<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>',
+  team:'<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21c.6-4 3.4-6.5 7-6.5s6.4 2.5 7 6.5"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  task:'<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 9l1.6 1.6L12.5 7.8M8 15.5h8M14.5 10h1.5"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const ic = (n,s=22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+const LOGO = `<img src="data:image/png;base64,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" alt=""><span><b>BOUTICH</b><small>Akademi</small></span>`;
+const LOGO_GREEN = `<img src="data:image/png;base64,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" alt="" style="height:44px">`;
+const stitches = (n,of=DERS_PER_KUR) => `<span class="stitches" title="${n}/${of} ders">${Array.from({length:of},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span>`;
+const pill = (txt,cls='') => `<span class="pill ${cls}">${esc(txt)}</span>`;
+
+function badges(){
+  const callToday = D.leads.filter(l=>!['kayit','vazgecti'].includes(l.status) && (l.status==='yeni' || (l.call_on && l.call_on<=today()))).length;
+  const bank = D.bank_txs.filter(t=>t.status==='bekliyor').length;
+  const kasa = D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi').length;
+  const mine = D.payments.filter(p=>p.method==='elden' && p.holder_id===ME?.id && p.handed==='yok').length;
+  const gorev = isAdmin() ? D.tasks.filter(t=>t.status==='acik' && (t.kind==='talep' || t.to_id===ME?.id)).length : D.tasks.filter(t=>t.status==='acik' && t.to_id===ME?.id).length;
+  return {adaylar:callToday, banka:bank, kasa, ozet:0, kasam:mine, gorevler:gorev};
+}
+
+/* ---------- ana çizim ---------- */
+function render(){
+  X = derive();
+  const r = route(); const list = myRoutes(); const b = badges();
+  const views = {gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
+  const tabs = isAdmin() ? TAB_ADMIN.map(k=> k==='menu' ? ['menu','Diğer','menu'] : list.find(x=>x[0]===k)) : list;
+  const extraDot = isAdmin() ? (b.banka + b.kasa + b.gorevler) : 0;
+  $('#app').innerHTML = `
+  <div class="app">
+    <header class="top">
+      <div class="brand">${LOGO}</div>
+      <div class="who">${whoBox()}</div>
+    </header>
+    <nav class="side" aria-label="Menü">${list.map(([k,t,i])=>`<a href="#${k}" class="${r===k?'on':''}">${ic(i)}<span>${t}</span>${b[k]?`<span class="dot">${b[k]}</span>`:''}</a>`).join('')}</nav>
+    <div style="min-width:0">
+      ${DEMO?`<div class="demo">Tanıtım sürümü: isimler ve tutarlar örnektir, değişiklikler sadece bu cihazda kalır. Eğitmen ekranını görmek için üstteki kutudan bir hocayı seçin. <a href="#" data-act="reset" style="color:inherit">Örnek veriyi baştan yükle</a></div>`:''}
+      <main>${views[r]()}</main>
+    </div>
+    <nav class="tabs" aria-label="Sekmeler">${tabs.map(([k,t,i])=>`<a href="#${k}" class="${r===k || (k==='menu' && !TAB_ADMIN.includes(r))?'on':''}">${ic(i)}<span>${t}</span>${(k==='menu'?extraDot:b[k])?`<span class="dot">${k==='menu'?extraDot:b[k]}</span>`:''}</a>`).join('')}</nav>
+  </div>
+  ${ui.sheet ? `<div class="sheet-bg" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true">${ui.sheet()}</div></div>` : ''}`;
+}
+function whoBox(){
+  if(DEMO){
+    return `<label class="small muted" for="who">Giriş:</label><select id="who" data-change="who">${D.users.filter(u=>u.role!=='student').map(u=>`<option value="${u.id}" ${u.id===ME?.id?'selected':''}>${esc(u.name)} · ${ROLE[u.role]==='Kayıt takip sorumlusu'?'kayıt takip':ROLE[u.role].toLowerCase()}</option>`).join('')}</select>`;
+  }
+  return `<button class="btn sm ghost" data-act="password" title="Şifremi değiştir">${esc(ME?.name||'')}</button><button class="btn sm ghost" data-act="logout">Çıkış</button>`;
+}
+function vMenu(){
+  return `<h1>Diğer</h1><div class="card"><div class="list">${myRoutes().filter(r=>!TAB_ADMIN.includes(r[0])).map(([k,t,i])=>`<a class="item" href="#${k}" style="color:inherit;text-decoration:none">${ic(i)}<span class="grow title">${t}</span>${badges()[k]?`<span class="pill thr">${badges()[k]}</span>`:''}</a>`).join('')}</div></div>`;
+}
+
+/* ---------- ÖZET ---------- */
+function vOzet(){
+  const T = today();
+  const calls = D.leads.filter(l=>!['kayit','vazgecti'].includes(l.status) && (l.status==='yeni' || (l.call_on && l.call_on<=T))).sort(by('call_on'));
+  const debtors = D.students.map(s=>({s,bal:X.balance(s.id)})).filter(x=>x.bal>0).sort((a,b)=>b.bal-a.bal);
+  const totalDebt = sum(debtors,x=>x.bal);
+  const cashWait = D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi');
+  const cashIns = D.payments.filter(p=>p.method==='elden' && p.handed==='yok');
+  const bankWait = D.bank_txs.filter(t=>t.status==='bekliyor');
+  const todays = D.classes.filter(c=>c.active && c.weekday===wday(T)).sort(by('time'));
+  const monthIn = sum(D.payments.filter(p=>month(p.date)===month(T)), p=>Number(p.amount));
+  const ending = Object.values(X.curKur).filter(k=>k && X.kur[k.id].lessons>=DERS_PER_KUR-1 && !X.kursOf(k.student_id).some(o=>o.seq>k.seq));
+  return `
+  <div class="row between"><h1>Merhaba ${esc(ME.name)}</h1><span class="muted small">${fdateL(T)}</span></div>
+  <div class="kpis">
+    <a class="kpi ${calls.length?'alert':''}" href="#adaylar"><b>${calls.length}</b><span>Bugün aranacak aday</span></a>
+    <a class="kpi" href="#odemeler"><b class="num">${tl(totalDebt)}</b><span>${debtors.length} öğrencinin kalan borcu</span></a>
+    <a class="kpi ${bankWait.length?'alert':''}" href="#banka"><b>${bankWait.length}</b><span>Eşleşmeyen havale</span></a>
+    <a class="kpi" href="#kasa"><b class="num">${tl(sum(cashWait,p=>+p.amount)+sum(cashIns,p=>+p.amount))}</b><span>Eğitmenlerdeki elden para</span></a>
+  </div>
+  <div class="grid2">
+    <section class="card"><div class="row between"><h2>Aranacaklar</h2><a class="btn sm ghost" href="#adaylar">Tümü</a></div>
+      ${calls.length ? `<div class="list">${calls.slice(0,6).map(leadRow).join('')}</div>` : `<div class="empty">Bugün aranacak kimse yok.</div>`}
+    </section>
+    <section class="card"><div class="row between"><h2>Devam edecek mi?</h2><span class="small muted">Kurunun son dersi kalanlar</span></div>
+      ${ending.length ? `<div class="list">${ending.map(k=>{ const c = db.get('classes',k.class_id); return `<div class="item tap" data-act="student" data-id="${k.student_id}"><div class="grow"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${k.seq}. kur · ${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))}</div></div>${stitches(X.kur[k.id].lessons)}</div>`; }).join('')}</div><div class="small muted" style="margin-top:6px">Öğrenciyi açıp "Yeni kura devam" ile kaydını uzatın. Eğitmene devam primi otomatik yazılır.</div>` : `<div class="empty">Kuru bitmek üzere olan öğrenci yok.</div>`}
+    </section>
+    <section class="card"><div class="row between"><h2>Bugünkü dersler</h2><a class="btn sm ghost" href="#dersler">Yoklama</a></div>
+      ${todays.length ? `<div class="list">${todays.map(c=>{ const n = roster(c.id,T).length; const done = D.attendance.some(a=>a.class_id===c.id && a.date===T); return `<div class="item"><span class="slot">${c.time}</span><div class="grow"><div class="title">${esc(brName(c.branch_id))} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))} · ${n} öğrenci</div></div>${done?pill('Yoklama girildi','ok'):pill('Yoklama bekliyor','warn')}</div>`; }).join('')}</div>` : `<div class="empty">Bugün aktif sınıf yok.</div>`}
+    </section>
+    <section class="card"><div class="row between"><h2>Borcu kalanlar</h2><a class="btn sm ghost" href="#odemeler">Tümü</a></div>
+      ${debtors.length ? `<div class="list">${debtors.slice(0,5).map(({s,bal})=>`<div class="item tap" data-act="student" data-id="${s.id}"><div class="grow"><div class="title">${esc(s.name)}</div><div class="small muted">${esc(clsLabel(X.studentClass(s.id)))}</div></div><span class="money">${tl(bal)}</span></div>`).join('')}</div>` : `<div class="empty">Borcu kalan öğrenci yok.</div>`}
+    </section>
+    <section class="card"><h2>Bu ay</h2>
+      <div class="list">
+        <div class="item"><span class="grow">Toplam tahsilat</span><span class="money">${tl(monthIn)}</span></div>
+        <div class="item"><span class="grow">Yeni kayıt</span><span class="money">${D.registrations.filter(r=>month(r.created_at)===month(T)).length}</span></div>
+        <div class="item"><span class="grow">Tamamlanan kur</span><span class="money">${Object.values(X.kur).filter(k=>k.complete && month(k.completeDate)===month(T)).length}</span></div>
+        <div class="item"><span class="grow">Aktif öğrenci</span><span class="money">${Object.values(X.curKur).filter(Boolean).length}</span></div>
+      </div>
+    </section>
+  </div>`;
+}
+
+/* ---------- ADAYLAR ---------- */
+function leadRow(l){
+  const st = LEADMAP[l.status]||LEAD[0]; const late = l.call_on && l.call_on<today() && !['kayit','vazgecti'].includes(l.status);
+  return `<div class="item tap" data-act="lead" data-id="${l.id}">
+    ${l.image?`<img class="thumb" src="${l.image}" alt="">`:''}
+    <div class="grow"><div class="title">${esc(l.name || 'İsimsiz aday')}</div>
+      <div class="small muted num">${esc(phoneFmt(l.phone))}${l.branch_id?' · '+esc(brName(l.branch_id)):''}${l.interest?' · '+LEVEL[l.interest]:''}</div>
+      ${l.notes?`<div class="small muted">${esc(l.notes.slice(0,80))}</div>`:''}</div>
+    <div class="stack" style="align-items:flex-end;gap:4px">${pill(st[1],st[2])}${l.call_on && !['kayit','vazgecti'].includes(l.status)?`<span class="small ${late?'':'muted'}" style="${late?'color:var(--bad)':''}">Ara: ${l.call_on===today()?'bugün':fdate(l.call_on)}</span>`:''}</div>
+  </div>`;
+}
+function vAdaylar(){
+  const f = ui.leadFilter;
+  let L = D.leads.slice();
+  if(f==='aktif') L = L.filter(l=>!['kayit','vazgecti'].includes(l.status));
+  else if(f==='bugun') L = L.filter(l=>!['kayit','vazgecti'].includes(l.status) && (l.status==='yeni' || (l.call_on && l.call_on<=today())));
+  else if(f!=='hepsi') L = L.filter(l=>l.status===f);
+  L.sort((a,b)=> (a.call_on||'9') < (b.call_on||'9') ? -1 : (a.call_on||'9') > (b.call_on||'9') ? 1 : (b.created_at||'').localeCompare(a.created_at||''));
+  const chips = [['bugun','Bugün aranacak'],['aktif','Açık olanlar'],...LEAD.map(x=>[x[0],x[1]]),['hepsi','Hepsi']];
+  return `
+  <div class="row between"><h1>Adaylar</h1><button class="btn pri" data-act="newlead">+ Yeni aday</button></div>
+  <div class="chips">${chips.map(([k,t])=>`<button class="chip ${f===k?'on':''}" data-act="leadf" data-k="${k}">${t} <span class="muted">${countLead(k)}</span></button>`).join('')}</div>
+  <section class="card">${L.length?`<div class="list">${L.map(leadRow).join('')}</div>`:`<div class="empty">Bu listede aday yok. Meta mesajının ekran görüntüsünü "Yeni aday" ile ekleyin.</div>`}</section>`;
+}
+function countLead(k){
+  if(k==='hepsi') return D.leads.length;
+  if(k==='aktif') return D.leads.filter(l=>!['kayit','vazgecti'].includes(l.status)).length;
+  if(k==='bugun') return D.leads.filter(l=>!['kayit','vazgecti'].includes(l.status) && (l.status==='yeni' || (l.call_on && l.call_on<=today()))).length;
+  return D.leads.filter(l=>l.status===k).length;
+}
+function sheetLead(id){
+  const l = id ? db.get('leads',id) : (ui.draft.lead ||= {status:'yeni',interest:'temel',call_on:today()});
+  return () => `
+  <div class="sheet-h"><h2>${id?'Aday':'Yeni aday'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="lead" data-id="${id||''}">
+    <div class="stack card">
+      <label class="f">Mesajın ekran görüntüsü
+        <input type="file" id="lead-img" accept="image/*" data-change="leadimg"></label>
+      ${l.image?`<img class="preview" src="${l.image}" alt="Yüklenen ekran görüntüsü">`:''}
+      <div class="small muted" id="ocr-msg">${ui.draft.ocrMsg|| (DEMO?'Deneme sürümünde fotoğraftan otomatik okuma kapalı. Telefonu aşağıya yazın ya da mesaj metnini yapıştırın.':'Fotoğrafı seçince telefon ve isim otomatik okunur, siz kontrol edin.')}</div>
+      <label class="f">Mesaj metni (isterseniz yapıştırın)
+        <textarea id="lead-raw" name="raw" data-change="leadraw" placeholder="Örn: Merhaba, Ayrancı'daki temel eğitim için bilgi almak istiyorum. 0532 111 22 33">${esc(l.raw||'')}</textarea></label>
+    </div>
+    <div class="grid2">
+      <label class="f">Ad soyad<input id="lead-name" name="name" value="${esc(l.name||'')}" placeholder="Fotoğrafta yoksa siz yazın"></label>
+      <label class="f">Telefon<input id="lead-phone" name="phone" inputmode="tel" value="${esc(l.phone?phoneFmt(l.phone):'')}" placeholder="05xx xxx xx xx"></label>
+      <label class="f">Şube<select id="lead-branch" name="branch_id"><option value="">Belli değil</option>${D.branches.map(b=>`<option value="${b.id}" ${l.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
+      <label class="f">İlgilendiği eğitim<select id="lead-int" name="interest">${Object.entries(LEVEL).map(([k,v])=>`<option value="${k}" ${l.interest===k?'selected':''}>${v}</option>`).join('')}</select></label>
+      <label class="f">Durum<select id="lead-status" name="status">${LEAD.filter(x=>x[0]!=='kayit' || l.status==='kayit').map(([k,t])=>`<option value="${k}" ${l.status===k?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="f">Şu tarihte ara<input id="lead-call" type="date" name="call_on" value="${esc(l.call_on||'')}"></label>
+    </div>
+    <label class="f">Notlar<textarea id="lead-notes" name="notes" placeholder="Fotoğrafa sığmayan bilgiler, uygun günler, kiminle konuşuldu...">${esc(l.notes||'')}</textarea></label>
+    <div class="row">
+      <button class="btn pri" type="submit">Kaydet</button>
+      ${id && l.status!=='kayit' ? `<button class="btn" type="button" data-act="lead2reg" data-id="${id}">Kayda dönüştür</button>`:''}
+      ${id && l.student_id ? `<button class="btn" type="button" data-act="student" data-id="${l.student_id}">Öğrenciyi aç</button>`:''}
+      ${id ? `<button class="btn ghost danger" type="button" data-act="dellead" data-id="${id}">Sil</button>`:''}
+    </div>
+  </form>`;
+}
+
+/* ---------- ÖĞRENCİLER ---------- */
+function vOgrenciler(){
+  const q = norm(ui.stuQ);
+  const S = D.students.filter(s=>!q || norm(s.name+' '+s.phone).includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+  return `
+  <div class="row between"><h1>Öğrenciler</h1><button class="btn pri" data-act="newreg">+ Yeni kayıt</button></div>
+  <input id="stu-q" type="search" placeholder="İsim veya telefon ara" value="${esc(ui.stuQ)}" data-input="stuq">
+  <section class="card">${S.length?`<div class="list">${S.map(studentRow).join('')}</div>`:`<div class="empty">Öğrenci bulunamadı.</div>`}</section>`;
+}
+function studentRow(s){
+  const k = X.curKur[s.id]; const bal = X.balance(s.id); const c = k ? db.get('classes',k.class_id) : null;
+  const ki = k ? X.kur[k.id] : null;
+  return `<div class="item tap" data-act="student" data-id="${s.id}">
+    <div class="grow"><div class="title">${esc(s.name)}</div><div class="small muted">${c?esc(clsLabel(c))+' · '+esc(usName(c.instructor_id)):'Aktif kuru yok'}</div></div>
+    <div class="stack" style="align-items:flex-end;gap:4px">${k?`<span class="row" style="gap:6px"><span class="small muted">${k.seq}. kur</span>${stitches(ki.lessons)}</span>`:pill('Bitti')}${bal>0?`<span class="money small" style="color:var(--bad)">${tl(bal)} borç</span>`:pill('Ödeme tamam','ok')}</div>
+  </div>`;
+}
+function sheetStudent(id){
+  return () => {
+    const s = db.get('students',id); if(!s) return '';
+    const ks = X.kursOf(id).slice().reverse();
+    const regs = D.registrations.filter(r=>r.student_id===id).sort(by('created_at')).reverse();
+    const pays = D.payments.filter(p=>p.student_id===id).sort(by('date')).reverse();
+    const bal = X.balance(id);
+    const admin = isAdmin();
+    return `
+    <div class="sheet-h"><h2>${esc(s.name)}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="row small muted num">${esc(phoneFmt(s.phone))} · ${esc(brName(s.branch_id))}${s.payer_names?` · Havale adı: ${esc(s.payer_names)}`:''}</div>
+    ${s.notes?`<div class="hint">${esc(s.notes)}</div>`:''}
+    <div class="row">
+      <span class="pill ${bal>0?'bad':'ok'}" style="font-size:.9rem;padding:5px 12px">${bal>0?'Kalan borç '+tl(bal):'Ödemesi tamam'}</span>
+      <button class="btn sm pri" data-act="newpay" data-id="${id}">+ Ödeme</button>
+      ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>`:''}
+    </div>
+    <section class="card"><h3>Kurlar</h3><div class="list">
+      ${ks.map(k=>{ const ki = X.kur[k.id]; const c = db.get('classes',k.class_id); const att = (X.attByKur[k.id]||[]);
+        return `<div class="item" style="align-items:flex-start"><div class="grow">
+          <div class="row" style="gap:8px"><span class="title">${k.seq}. kur</span>${stitches(ki.lessons)}<span class="small muted">${ki.lessons}/${DERS_PER_KUR} ders</span>
+          ${ki.complete?pill('Tamamlandı '+fdate(ki.completeDate),'ok'):ki.lessons>=DERS_PER_KUR?pill('Ödeme eksik','warn'):k.status==='iptal'?pill('İptal'):''}
+          ${!ki.complete && ki.lessons<DERS_PER_KUR && ki.endDate<today() && ki.lessons>0?pill('Kur süresi doldu','bad'):''}</div>
+          <div class="small muted">${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))} · başlangıç ${fdate(k.start_date)}</div>
+          ${att.length?`<div class="small muted">${att.map(a=>`${fdate(a.date)} ${a.status==='var'?'✓':a.status==='telafi'?'telafi':a.status==='ek'?'ek ders':a.status==='izinli'?'haber verdi':'yok'}`).join(' · ')}</div>`:''}
+          </div>${admin && !ki.complete?`<button class="btn sm ghost" data-act="movekur" data-id="${k.id}">Sınıf değiştir</button>`:''}</div>`; }).join('') || '<div class="empty">Kur yok.</div>'}
+    </div></section>
+    <section class="card"><h3>Kayıtlar</h3><div class="list">${regs.map(r=>`<div class="item"><div class="grow"><div class="title">${esc(PKG[r.package]?.ad||r.package)}</div><div class="small muted">${fdate(r.created_at)} · ödenen ${tl(X.regPaid[r.id])}</div></div><span class="money">${tl(r.price)}</span></div>`).join('')}</div></section>
+    <section class="card"><h3>Ödemeler</h3>${pays.length?`<div class="list">${pays.map(payRow).join('')}</div>`:'<div class="empty">Henüz ödeme yok.</div>'}</section>`;
+  };
+}
+function payRow(p){
+  const st = p.method==='elden' ? (p.handed==='yok'?pill(usName(p.holder_id)+' elinde','warn'):p.handed==='teslim_edildi'?pill('Teslim edildi, onay bekliyor','acc'):pill('Kasada','ok')) : '';
+  return `<div class="item"><div class="grow"><div class="title">${esc(stName(p.student_id))}</div><div class="small muted">${fdate(p.date)} · ${METHOD[p.method]}${p.note?' · '+esc(p.note):''}</div></div><div class="stack" style="align-items:flex-end;gap:4px"><span class="money">${tl(p.amount)}</span>${st}</div></div>`;
+}
+function sheetRegister(opts={}){
+  const d = ui.draft.reg ||= (()=>{ const l = opts.leadId ? db.get('leads',opts.leadId) : null; const st = opts.studentId ? db.get('students',opts.studentId) : null; const cls = st ? X.studentClass(st.id) : null;
+    const pre = opts.classId ? db.get('classes',opts.classId) : null;
+    if(pre) return {name:'',phone:'',branch_id:pre.branch_id,package:pre.level==='temel'?'temel':'3ay',price:null,class_id:pre.id,start_date:opts.date||'',from:opts.date||'',pay_amount:'',pay_method:'havale',notes:'',leadId:null,studentId:null};
+    return {name:l?.name||st?.name||'', phone:l?.phone||st?.phone||'', branch_id:l?.branch_id||st?.branch_id||D.branches[0].id, package:st?'3ay':(l?.interest&&l.interest!=='temel'?'3ay':'temel'), price:null, class_id:cls?.id||'', start_date:'', pay_amount:'', pay_method:'havale', notes:l?.notes||'', leadId:opts.leadId||null, studentId:opts.studentId||null}; })();
+  return () => {
+    const P = PKG[d.package]; const price = d.price ?? P.fiyat;
+    const classes = D.classes.filter(c=>c.active && c.branch_id===d.branch_id).sort((a,b)=>a.weekday-b.weekday || a.time.localeCompare(b.time));
+    const cls = db.get('classes',d.class_id);
+    const nextDate = cls ? (()=>{ let x = d.from || today(); while(wday(x)!==cls.weekday) x = addDays(x,1); return x; })() : '';
+    const refDate = d.start_date || nextDate || d.from || today();
+    return `
+    <div class="sheet-h"><h2>${d.studentId?'Yeni kura devam':'Yeni kayıt'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <form class="stack" data-form="reg">
+      ${d.studentId ? `<div class="hint">${esc(d.name)} için yeni kur açılıyor. Eğitmene ${X.kursOf(d.studentId).length+1}. kur için +${BONUS(X.kursOf(d.studentId).length+1)} TL devam primi yazılır.</div>` : `
+      <div class="grid2">
+        <label class="f">Ad soyad<input id="reg-name" name="name" required value="${esc(d.name)}"></label>
+        <label class="f">Telefon<input id="reg-phone" name="phone" inputmode="tel" value="${esc(phoneFmt(d.phone))}"></label>
+      </div>`}
+      <div class="grid2">
+        <label class="f">Şube<select id="reg-branch" name="branch_id" data-change="regf">${D.branches.map(b=>`<option value="${b.id}" ${d.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="f">Paket<select id="reg-pkg" name="package" data-change="regf">${Object.entries(PKG).map(([k,v])=>`<option value="${k}" ${d.package===k?'selected':''}>${v.ad}</option>`).join('')}</select></label>
+        <label class="f">Ücret (TL)<input id="reg-price" name="price" type="number" inputmode="numeric" value="${price}" data-change="regf"></label>
+        <label class="f">Sınıf<select id="reg-class" name="class_id" required data-change="regf"><option value="">Seçin</option>${classes.map(c=>{ const n = classLoad(c.id, refDate); return `<option value="${c.id}" ${d.class_id===c.id?'selected':''} ${n>=maxCap() && d.class_id!==c.id?'disabled':''}>${GUN[c.weekday]} ${c.time} · ${LEVEL[c.level]} · ${esc(usName(c.instructor_id))} (${n}/${c.capacity}${n>=c.capacity?' dolu':''})</option>`; }).join('')}</select></label>
+        <label class="f">İlk ders tarihi<input id="reg-start" name="start_date" type="date" value="${esc(d.start_date||nextDate)}"></label>
+      </div>
+      ${cls && classLoad(cls.id, refDate)>=cls.capacity ? `<div class="hint" style="background:var(--warn-soft)">Bu sınıfın kontenjanı (${cls.capacity}) o hafta dolu. Kaydederseniz ${classLoad(cls.id, refDate)+1}. öğrenci olarak eklenir. En fazla ${maxCap()} kişi alınabilir.</div>` : ''}
+      ${refDate > addDays(today(),6) ? `<div class="small" style="color:var(--accent)">Erken rezervasyon: ilk dersi ${fdateL(refDate)}.</div>` : ''}
+      <div class="small muted">${P.kur} kur × ${DERS_PER_KUR} ders. Her kur 4 hafta.</div>
+      <div class="card stack"><h3>Ödeme alındıysa (kapora veya tamamı)</h3>
+        <div class="grid2">
+          <label class="f">Tutar<input id="reg-pay" name="pay_amount" type="number" inputmode="numeric" placeholder="Örn: 1000" value="${esc(d.pay_amount)}"></label>
+          <label class="f">Nasıl ödendi<select id="reg-paym" name="pay_method">${Object.entries(METHOD).map(([k,v])=>`<option value="${k}" ${d.pay_method===k?'selected':''}>${v}</option>`).join('')}</select></label>
+        </div>
+      </div>
+      ${d.studentId?'':`<label class="f">Notlar<textarea id="reg-notes" name="notes">${esc(d.notes)}</textarea></label>`}
+      <div class="row"><button class="btn pri" type="submit">Kaydı tamamla</button></div>
+    </form>`;
+  };
+}
+function sheetEditStudent(id){
+  const s = db.get('students',id);
+  return () => `
+  <div class="sheet-h"><h2>Öğrenciyi düzenle</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="stu" data-id="${id}">
+    <label class="f">Ad soyad<input id="stu-name" name="name" value="${esc(s.name)}"></label>
+    <label class="f">Telefon<input id="stu-phone" name="phone" value="${esc(phoneFmt(s.phone))}"></label>
+    <label class="f">Havaleyi gönderen başka biri olabilir mi? (eşi, annesi... virgülle)<input id="stu-payer" name="payer_names" value="${esc(s.payer_names||'')}" placeholder="Örn: Kemal Şahin"></label>
+    <label class="f">Şube<select id="stu-branch" name="branch_id">${D.branches.map(b=>`<option value="${b.id}" ${s.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
+    <label class="f">Notlar<textarea id="stu-notes" name="notes">${esc(s.notes||'')}</textarea></label>
+    <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${id}">Vazgeç</button></div>
+  </form>`;
+}
+function sheetMoveKur(kid){
+  const k = db.get('kurs',kid);
+  return () => `
+  <div class="sheet-h"><h2>Sınıf değiştir</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="movekur" data-id="${kid}">
+    <div class="small muted">${esc(stName(k.student_id))}, ${k.seq}. kur</div>
+    <label class="f">Yeni sınıf<select id="mv-class" name="class_id">${D.classes.filter(c=>c.active).map(c=>`<option value="${c.id}" ${c.id===k.class_id?'selected':''}>${esc(clsLabel(c))} · ${esc(usName(c.instructor_id))}</option>`).join('')}</select></label>
+    <label class="f"><span><input type="checkbox" id="mv-later" name="later" checked style="width:auto;min-height:0"> Sonraki kurlarını da taşı</span></label>
+    <div class="row"><button class="btn pri" type="submit">Taşı</button></div>
+  </form>`;
+}
+
+/* ---------- ÖDEMELER ---------- */
+function vOdemeler(){
+  const tab = ui.payTab;
+  const debtors = D.students.map(s=>({s,bal:X.balance(s.id)})).filter(x=>x.bal>0).sort((a,b)=>b.bal-a.bal);
+  const pays = D.payments.slice().sort(by('date')).reverse();
+  return `
+  <div class="row between"><h1>Ödemeler</h1><button class="btn pri" data-act="newpay">+ Ödeme gir</button></div>
+  <div class="chips"><button class="chip ${tab==='borc'?'on':''}" data-act="payt" data-k="borc">Borcu kalanlar ${debtors.length}</button><button class="chip ${tab==='son'?'on':''}" data-act="payt" data-k="son">Son ödemeler</button></div>
+  ${tab==='borc' ? `<section class="card">${debtors.length?`<div class="list">${debtors.map(({s,bal})=>{ const k = X.curKur[s.id]; const ki = k?X.kur[k.id]:null; return `<div class="item tap" data-act="student" data-id="${s.id}"><div class="grow"><div class="title">${esc(s.name)}</div><div class="small muted num">${esc(phoneFmt(s.phone))} · ${esc(clsLabel(X.studentClass(s.id)))}</div>${ki?`<div class="small muted">${ki.lessons}/${DERS_PER_KUR} ders yapıldı</div>`:''}</div><span class="money" style="color:var(--bad)">${tl(bal)}</span></div>`; }).join('')}</div>`:'<div class="empty">Herkesin ödemesi tamam.</div>'}</section>`
+  : `<section class="card"><div class="list">${pays.slice(0,60).map(payRow).join('')}</div></section>`}`;
+}
+function sheetPay(studentId){
+  const d = ui.draft.pay ||= {student_id:studentId||'', amount:'', date:today(), method: isAdmin()?'havale':'elden', holder_id:ME.id, note:''};
+  return () => {
+    const myStudents = isAdmin() ? D.students : D.students.filter(s=>{ const c = X.studentClass(s.id); return c && c.instructor_id===ME.id; });
+    const bal = d.student_id ? X.balance(d.student_id) : 0;
+    return `
+    <div class="sheet-h"><h2>Ödeme gir</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <form class="stack" data-form="pay">
+      <label class="f">Öğrenci<select id="pay-stu" name="student_id" required data-change="payf"><option value="">Seçin</option>${myStudents.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(s=>`<option value="${s.id}" ${d.student_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+      ${d.student_id?`<div class="small muted">Kalan borç: <b>${tl(bal)}</b></div>`:''}
+      <div class="grid2">
+        <label class="f">Tutar (TL)<input id="pay-amt" name="amount" type="number" inputmode="numeric" required value="${esc(d.amount)}" placeholder="${bal||''}"></label>
+        <label class="f">Tarih<input id="pay-date" name="date" type="date" value="${esc(d.date)}"></label>
+        <label class="f">Nasıl ödendi<select id="pay-m" name="method" data-change="payf">${Object.entries(METHOD).map(([k,v])=>`<option value="${k}" ${d.method===k?'selected':''}>${v}</option>`).join('')}</select></label>
+        ${d.method==='elden'?`<label class="f">Parayı kim aldı<select id="pay-holder" name="holder_id">${D.users.filter(u=>u.role!=='student' && (isAdmin()||u.id===ME.id)).map(u=>`<option value="${u.id}" ${d.holder_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`:''}
+      </div>
+      <label class="f">Not<input id="pay-note" name="note" value="${esc(d.note)}" placeholder="Örn: 2. hafta taksiti"></label>
+      <div class="row"><button class="btn pri" type="submit">Kaydet</button></div>
+    </form>`;
+  };
+}
+
+/* ---------- YOKLAMA (eğitmen + yönetici) ---------- */
+function vDersler(){
+  const date = ui.day; const w = wday(date);
+  const mine = D.classes.filter(c=>(isAdmin() || c.instructor_id===ME.id) && c.weekday===w && c.active).sort(by('time'));
+  return `
+  <h1>${isAdmin()?'Yoklama':'Derslerim'}</h1>
+  <div class="card daynav"><button class="btn sm" data-act="day" data-n="-1" aria-label="Önceki gün">‹</button><div class="grow">${fdateL(date)}${date===today()?' · bugün':''}</div><button class="btn sm" data-act="day" data-n="1" aria-label="Sonraki gün">›</button></div>
+  ${date!==today()?`<button class="btn sm ghost" data-act="day" data-n="0">Bugüne dön</button>`:''}
+  ${mine.length ? mine.map(c=>sessionCard(c,date)).join('') : `<div class="empty">${GUN[w]} günü ${isAdmin()?'':'sizin '}dersiniz yok.</div>`}`;
+}
+function sessionCard(c, date){
+  const R = roster(c.id, date);
+  const open = ui.openClass===c.id || !isAdmin();
+  const marked = R.filter(r=>r.att).length;
+  return `<section class="card ${open?'stitch':''}">
+    <div class="row between ${isAdmin()?'tap':''}" ${isAdmin()?`data-act="openclass" data-id="${c.id}" style="cursor:pointer"`:''}>
+      <div class="row"><span class="slot">${c.time}</span><div><div class="title">${esc(brName(c.branch_id))} · ${LEVEL[c.level]}</div><div class="small muted">${isAdmin()?esc(usName(c.instructor_id))+' · ':''}${R.length} öğrenci</div></div></div>
+      ${marked===R.length && R.length ? pill('Yoklama tamam','ok') : pill(`${marked}/${R.length} işaretli`, marked?'acc':'warn')}
+    </div>
+    ${open ? `<div class="list" style="margin-top:6px">${R.map(r=>rosterRow(r,c,date)).join('') || '<div class="empty">Bu sınıfta öğrenci yok.</div>'}</div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="addguest" data-id="${c.id}">+ Telafi / ek ders öğrencisi ekle</button></div>` : ''}
+  </section>`;
+}
+function rosterRow(r, c, date){
+  const s = db.get('students',r.k.student_id); const ki = X.kur[r.k.id]; const bal = X.balance(s.id);
+  const st = r.att?.status;
+  const opt = (v,t) => `<button type="button" class="${st===v?'on-'+v:''}" data-act="mark" data-k="${r.k.id}" data-c="${c.id}" data-v="${v}" aria-pressed="${st===v}">${t}</button>`;
+  return `<div class="item" style="flex-wrap:wrap">
+    <div class="grow" style="min-width:150px"><div class="title">${esc(s.name)} ${r.guest?pill(st==='ek'?'Ek ders':'Telafi','thr'):''}</div>
+      <div class="small muted row" style="gap:6px">${r.k.seq}. kur ${stitches(ki.lessons)} ${bal>0?`<span style="color:var(--bad)">· ${tl(bal)} borç</span>`:''}</div></div>
+    ${r.guest ? `<button class="btn sm ghost danger" data-act="unguest" data-id="${r.att.id}">Çıkar</button>` : `<div class="seg" role="group" aria-label="Yoklama">${opt('var','Geldi')}${opt('yok','Gelmedi')}${opt('izinli','Haber verdi')}</div>`}
+  </div>`;
+}
+function sheetGuest(classId){
+  return () => {
+    const c = db.get('classes',classId); const date = ui.day;
+    const here = new Set(roster(classId,date).map(r=>r.k.student_id));
+    const cand = Object.values(X.curKur).filter(k=>k && !here.has(k.student_id)).filter(k=>{ const kc = db.get('classes',k.class_id); return isAdmin() || kc?.instructor_id===c.instructor_id; });
+    const same = Object.values(X.curKur).filter(k=>k && k.class_id===classId);
+    return `
+    <div class="sheet-h"><h2>Derse öğrenci ekle</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="hint"><b>Telafi:</b> kaçırdığı dersi bu derste tamamlıyor. <b>Ek ders:</b> bu hafta ikinci dersini alıyor (hızlandırılmış). İkisi de kuruna 1 ders olarak sayılır.</div>
+    <div class="small muted">${esc(clsLabel(c))} · ${fdateL(date)}</div>
+    <div class="card"><div class="list">${cand.map(k=>{ const kc = db.get('classes',k.class_id); return `<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${esc(clsLabel(kc))} · ${X.kur[k.id].lessons}/${DERS_PER_KUR}</div></div><div class="row" style="gap:6px"><button class="btn sm" data-act="guest" data-k="${k.id}" data-c="${classId}" data-v="telafi">Telafi</button><button class="btn sm" data-act="guest" data-k="${k.id}" data-c="${classId}" data-v="ek">Ek ders</button></div></div>`; }).join('') || '<div class="empty">Eklenebilecek başka öğrenci yok.</div>'}</div></div>
+    ${same.length?`<div class="small muted">Bu sınıfın kendi öğrencileri listede zaten var. Haftada ikinci dersi aynı sınıfta yapılacaksa günü değiştirip o güne "Ek ders" olarak ekleyin.</div>`:''}`;
+  };
+}
+async function mark(kurId, classId, v){
+  const k = db.get('kurs',kurId); const date = ui.day;
+  const ex = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date);
+  if(ex){ if(ex.status===v) await db.del('attendance',ex.id); else await db.upd('attendance',ex.id,{status:v,by:ME.id}); }
+  else await db.ins('attendance',{kur_id:kurId,student_id:k.student_id,class_id:classId,date,status:v,by:ME.id});
+}
+
+/* ---------- SINIFLAR ---------- */
+function weekGrid(){
+  const W = ui.gridWeek || monday(today()); const br = ui.gridBranch || D.branches[0]?.id;
+  const C = D.classes.filter(c=>c.branch_id===br);
+  const cell = (w,t) => { const c = C.find(c=>c.weekday===w && c.time===t); const date = addDays(W,w-1);
+    if(!c) return `<td class="gc none">·</td>`;
+    if(!c.active) return `<td class="gc pas" title="Pasif">pasif</td>`;
+    const n = occ(c.id, W); const cls = n>=maxCap() ? 'full' : n>=c.capacity ? 'warn' : n>0 ? 'some' : 'free';
+    const past = date < today();
+    return `<td class="gc ${cls}"><button type="button" ${past?'disabled':''} data-act="gridpick" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b>${n}/${c.capacity}</b><span>${esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
+  return `<section class="card stack">
+    <div class="row between"><h2>Haftalık doluluk</h2><div class="chips">${D.branches.map(b=>`<button class="chip ${b.id===br?'on':''}" data-act="gridbr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div></div>
+    <div class="daynav"><button class="btn sm" data-act="gridw" data-n="-7" aria-label="Önceki hafta">‹</button><div class="grow">${fdate(W)} – ${fdate(addDays(W,6))}${W===monday(today())?' · bu hafta':''}</div><button class="btn sm" data-act="gridw" data-n="7" aria-label="Sonraki hafta">›</button></div>
+    <div class="scroll"><table class="grid-t"><thead><tr><th></th>${['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(g=>`<th>${g}</th>`).join('')}</tr></thead>
+    <tbody>${SLOTS.map(t=>`<tr><th class="slot">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="row small muted" style="gap:12px"><span><i class="lg free"></i>boş</span><span><i class="lg some"></i>yer var</span><span><i class="lg warn"></i>kontenjan dolu, uyarıyla alınır</span><span><i class="lg full"></i>tamamen dolu</span></div>
+    <div class="small muted">Bir kutuya dokunun, o sınıfa o haftadan başlayan kayıt açılır. İleri haftalara geçip erken rezervasyon alabilirsiniz.</div>
+  </section>`;
+}
+function vSiniflar(){
+  return `
+  <div class="row between"><h1>Sınıflar</h1><button class="btn pri" data-act="newclass">+ Sınıf ekle</button></div>
+  ${weekGrid()}
+  ${D.branches.map(b=>{ const C = D.classes.filter(c=>c.branch_id===b.id).sort((a,b)=>a.weekday-b.weekday||a.time.localeCompare(b.time));
+    return `<section class="card"><div class="row between"><h2>${esc(b.name)}</h2><span class="small muted">${C.filter(c=>c.active).length} aktif sınıf</span></div>
+    <div class="list">${C.map(c=>{ const n = classLoad(c.id); const left = c.capacity-n;
+      return `<div class="item tap" data-act="editclass" data-id="${c.id}"><span class="slot" style="width:52px">${c.time}</span><div class="grow"><div class="title">${GUN[c.weekday]} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))}</div></div>
+      ${!c.active?pill('Pasif'):n>=maxCap()?pill('Tamamen dolu','bad'):left<=0?pill('Dolu, +'+(maxCap()-n)+' uyarıyla','warn'):pill(`${left} yer boş`, left<=1?'warn':'ok')}<span class="small muted num">${n}/${c.capacity}</span></div>`; }).join('') || '<div class="empty">Sınıf yok.</div>'}</div></section>`; }).join('')}`;
+}
+function sheetClass(id){
+  const c = id ? db.get('classes',id) : {branch_id:D.branches[0].id,weekday:1,time:'10:00',instructor_id:'',level:'temel',capacity:+SET().capacity||5,active:true};
+  return () => `
+  <div class="sheet-h"><h2>${id?'Sınıfı düzenle':'Yeni sınıf'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="class" data-id="${id||''}">
+    <div class="grid2">
+      <label class="f">Şube<select id="cl-b" name="branch_id">${D.branches.map(b=>`<option value="${b.id}" ${c.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
+      <label class="f">Gün<select id="cl-w" name="weekday">${GUN.slice(1).map((g,i)=>`<option value="${i+1}" ${+c.weekday===i+1?'selected':''}>${g}</option>`).join('')}</select></label>
+      <label class="f">Saat<select id="cl-t" name="time">${SLOTS.map(t=>`<option ${c.time===t?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="f">Seviye<select id="cl-l" name="level">${Object.entries(LEVEL).map(([k,v])=>`<option value="${k}" ${c.level===k?'selected':''}>${v}</option>`).join('')}</select></label>
+      <label class="f">Eğitmen<select id="cl-e" name="instructor_id" required><option value="">Seçin</option>${D.users.filter(u=>u.role==='instructor').map(u=>`<option value="${u.id}" ${c.instructor_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>
+      <label class="f">Kontenjan<input id="cl-cap" name="capacity" type="number" value="${c.capacity}"></label>
+    </div>
+    <label class="f"><span><input type="checkbox" id="cl-act" name="active" ${c.active?'checked':''} style="width:auto;min-height:0"> Aktif (yeni öğrenci alınıyor)</span></label>
+    <div class="row"><button class="btn pri" type="submit">Kaydet</button></div>
+  </form>`;
+}
+
+/* ---------- KASA ---------- */
+function vKasa(){
+  const cash = D.payments.filter(p=>p.method==='elden');
+  const wait = cash.filter(p=>p.handed==='teslim_edildi');
+  const holding = cash.filter(p=>p.handed==='yok');
+  const byHolder = {}; holding.forEach(p=>(byHolder[p.holder_id] ||= []).push(p));
+  const done = cash.filter(p=>p.handed==='onaylandi').sort(by('date')).reverse();
+  return `
+  <h1>Kasa</h1>
+  <div class="hint">Eğitmenler elden aldıkları parayı girer. Size verdiklerinde "Teslim ettim" derler, siz burada "Teslim aldım" diye onaylarsınız.</div>
+  <section class="card"><div class="row between"><h2>Onayınızı bekleyen teslimler</h2>${wait.length?`<button class="btn sm pri" data-act="confirmall">Hepsini teslim aldım</button>`:''}</div>
+    ${wait.length?`<div class="list">${wait.map(p=>`<div class="item"><div class="grow"><div class="title">${esc(usName(p.holder_id))} → ${esc(usName(p.handed_to)||'yönetici')}</div><div class="small muted">${esc(stName(p.student_id))} · ${fdate(p.date)}</div></div><span class="money">${tl(p.amount)}</span><button class="btn sm" data-act="confirm" data-id="${p.id}">Teslim aldım</button></div>`).join('')}</div>`:'<div class="empty">Bekleyen teslim yok.</div>'}
+  </section>
+  <section class="card"><h2>Henüz teslim edilmemiş</h2>
+    ${Object.keys(byHolder).length?`<div class="list">${Object.entries(byHolder).map(([h,ps])=>`<div class="item"><div class="grow"><div class="title">${esc(usName(h))}</div><div class="small muted">${ps.map(p=>esc(stName(p.student_id).replace(/\s*\(örnek\)/,''))+' '+tl(p.amount)).join(' · ')}</div></div><span class="money">${tl(sum(ps,p=>+p.amount))}</span></div>`).join('')}</div>`:'<div class="empty">Herkes teslim etmiş.</div>'}
+  </section>
+  <section class="card"><h2>Kasaya girenler</h2>${done.length?`<div class="list">${done.slice(0,20).map(payRow).join('')}</div>`:'<div class="empty">Henüz yok.</div>'}</section>`;
+}
+function vKasam(){
+  const mine = D.payments.filter(p=>p.method==='elden' && p.holder_id===ME.id).sort(by('date')).reverse();
+  const hold = mine.filter(p=>p.handed==='yok');
+  return `
+  <div class="row between"><h1>Kasam</h1><button class="btn pri" data-act="newpay">+ Elden ödeme aldım</button></div>
+  <section class="card stitch"><div class="row between"><div><div class="small muted">Elimdeki para</div><div class="slot" style="font-size:1.6rem">${tl(sum(hold,p=>+p.amount))}</div></div>${hold.length?`<button class="btn pri" data-act="handover">Teslim ettim</button>`:''}</div></section>
+  <section class="card"><h2>Hareketler</h2>${mine.length?`<div class="list">${mine.map(payRow).join('')}</div>`:'<div class="empty">Elden ödeme girmediniz.</div>'}</section>`;
+}
+function sheetHandover(){
+  return () => {
+    const hold = D.payments.filter(p=>p.method==='elden' && p.holder_id===ME.id && p.handed==='yok');
+    return `
+    <div class="sheet-h"><h2>Teslim ettim</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <form class="stack" data-form="handover">
+      <div class="card"><div class="list">${hold.map(p=>`<label class="item"><input type="checkbox" id="ho-${p.id}" name="p" value="${p.id}" checked style="width:auto;min-height:0"><span class="grow">${esc(stName(p.student_id))} · ${fdate(p.date)}</span><span class="money">${tl(p.amount)}</span></label>`).join('')}</div></div>
+      <label class="f">Kime teslim ettiniz<select id="ho-to" name="to">${D.users.filter(u=>u.role==='admin'||u.role==='staff').map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+      <div class="row"><button class="btn pri" type="submit">Teslim ettim</button></div>
+    </form>`;
+  };
+}
+
+/* ---------- HAVALELER ---------- */
+function vBanka(){
+  const tab = ui.bankTab;
+  const L = D.bank_txs.filter(t=> tab==='hepsi' || t.status===tab).sort(by('date')).reverse();
+  const n = k => D.bank_txs.filter(t=>t.status===k).length;
+  return `
+  <div class="row between"><h1>Havaleler</h1><button class="btn pri" data-act="bankpaste">Banka mailini ekle</button></div>
+  <div class="hint">Muhasebe Gmail'ine gelen banka bildirimleri buraya düşer. Gönderen adı veya açıklama bir öğrenciyle tutarsa ödeme otomatik işlenir. Tutmayanlar "Eşleşmeyen" listesinde kalır, siz seçersiniz.</div>
+  <div class="chips">${[['bekliyor','Eşleşmeyen'],['eslesti','Eşleşen'],['ilgisiz','Eğitim dışı'],['hepsi','Hepsi']].map(([k,t])=>`<button class="chip ${tab===k?'on':''}" data-act="bankt" data-k="${k}">${t} ${k!=='hepsi'?n(k):''}</button>`).join('')}</div>
+  <section class="card">${L.length?`<div class="list">${L.map(bankRow).join('')}</div>`:'<div class="empty">Bu listede kayıt yok.</div>'}</section>`;
+}
+function bankRow(t){
+  const head = `<div class="grow"><div class="title">${esc(t.sender)}</div><div class="small muted">${fdate(t.date)} · ${esc(t.bank)}${t.description?' · '+esc(t.description):''}</div></div><span class="money">${tl(t.amount)}</span>`;
+  if(t.status==='eslesti') return `<div class="item">${head}${pill(stName(t.student_id),'ok')}</div>`;
+  if(t.status==='ilgisiz') return `<div class="item">${head}<button class="btn sm ghost" data-act="txundo" data-id="${t.id}">Geri al</button></div>`;
+  const cands = bankCandidates(t);
+  return `<div class="item" style="flex-wrap:wrap">${head}
+    <div style="flex-basis:100%" class="row">
+      ${cands.length?cands.map(c=>`<button class="btn sm" data-act="txmatch" data-id="${t.id}" data-s="${c.s.id}">${esc(c.s.name)}${c.bal>0?' · borç '+tl(c.bal):''}</button>`).join(''):'<span class="small muted">İsimden öğrenci bulunamadı.</span>'}
+      <select id="tx-${t.id}" data-change="txpick" data-id="${t.id}" style="width:auto;max-width:100%"><option value="">Başka öğrenci seç…</option>${D.students.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+      <button class="btn sm ghost" data-act="txignore" data-id="${t.id}">Eğitimle ilgisi yok</button>
+    </div></div>`;
+}
+function sheetBank(){
+  return () => `
+  <div class="sheet-h"><h2>Banka mailini ekle</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <div class="small muted">Banka bildirim mailinin metnini kopyalayıp yapıştırın. Birden fazla maili alt alta yapıştırabilirsiniz. DenizBank, İş Bankası ve Yapı Kredi mailleri tanınır.</div>
+  <form class="stack" data-form="bank">
+    <textarea id="bank-raw" name="raw" style="min-height:160px" placeholder="Örn: 28.11.2026 16:17:34'da AYŞE DEMİR göndericisinden 5190-... numaralı hesabınıza FAST ile 1.000,00 TL tutarında para girişi gerçekleşmiştir."></textarea>
+    <div class="row"><button class="btn pri" type="submit">Oku ve eşleştir</button></div>
+  </form>`;
+}
+async function addBankTxs(list){
+  let matched = 0, unmatched = 0, ignored = 0;
+  for(const p of list){
+    if(D.bank_txs.some(t=>t.date===p.date && t.amount===p.amount && norm(t.sender)===norm(p.sender))) continue;
+    const tx = await db.ins('bank_txs',{...p,status:'bekliyor',payment_id:null,student_id:null,source:'elle'});
+    if(autoIgnore(tx)){ await db.upd('bank_txs',tx.id,{status:'ilgisiz'}); ignored++; continue; }
+    X = derive();
+    const c = bankCandidates(tx);
+    if(c.length && c[0].score>=3 && (c.length===1 || c[1].score<3)){ await matchTx(tx,c[0].s.id); matched++; X = derive(); } else unmatched++;
+  }
+  return {matched, unmatched, ignored};
+}
+
+/* ---------- HAKEDİŞ ---------- */
+const nextMonth = (m,n=1) => { const [y,mm] = m.split('-').map(Number); const d = new Date(y, mm-1+n, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; };
+function hakedisFor(u, m){
+  const done = Object.values(X.kur).filter(k=>k.complete && month(k.completeDate)===m && db.get('classes',k.k.class_id)?.instructor_id===u.id).sort((a,b)=>a.completeDate.localeCompare(b.completeDate));
+  const lines = done.map(k=>({k, base: u.pay_type==='per_student' ? +u.fee_per_student||0 : 0, bonus: BONUS(k.k.seq)}));
+  let fixed = 0, fixedTxt = '';
+  if(m >= (u.start_month||'0000')){
+    const myCls = new Set(D.classes.filter(c=>c.instructor_id===u.id).map(c=>c.id));
+    const days = [...new Set(D.attendance.filter(a=>myCls.has(a.class_id) && month(a.date)===m).map(a=>a.date))];
+    if(u.pay_type==='monthly'){ fixed = +u.monthly_fee||0; fixedTxt = 'Aylık sabit ücret'; }
+    if(u.pay_type==='daily'){ fixed = days.length*(+u.monthly_fee||0); fixedTxt = `Günlük ücret × ${days.length} ders günü`; }
+    if(u.pay_type==='weekly'){ const wk = new Set(days.map(d=>addDays(d,1-wday(d)))).size; fixed = wk*(+u.monthly_fee||0); fixedTxt = `Haftalık ücret × ${wk} hafta`; }
+  }
+  const total = fixed + sum(lines,l=>l.base+l.bonus);
+  return {lines, fixed, fixedTxt, total};
+}
+function carryFor(u, m){
+  let earned = 0; let mm = u.start_month || m;
+  for(let i=0; mm < m && i<120; i++){ earned += hakedisFor(u,mm).total; mm = nextMonth(mm); }
+  const paid = sum(D.payouts.filter(p=>p.instructor_id===u.id && p.month < m), p=>+p.amount);
+  return earned - paid;
+}
+function vHakedis(){
+  const m = ui.hkMonth;
+  const ins = D.users.filter(u=>u.role==='instructor');
+  const open = Object.values(X.kur).filter(k=>!k.complete && k.k.status!=='iptal' && k.lessons>=DERS_PER_KUR);
+  let grand = 0, grandLeft = 0;
+  const cards = ins.map(u=>{
+    const h = hakedisFor(u,m); const carry = carryFor(u,m);
+    const pays = D.payouts.filter(p=>p.instructor_id===u.id && p.month===m);
+    const paid = sum(pays,p=>+p.amount); const due = h.total + carry; const left = due - paid;
+    grand += h.total; grandLeft += Math.max(0,left);
+    const status = due<=0 && paid===0 ? pill('Ödenecek yok') : left<=0 ? pill(left<0?`Ödendi, ${tl(-left)} fazla`:'Ödendi, onaylandı','ok') : paid>0 ? pill('Kısmen ödendi','warn') : pill('Ödenmedi','warn');
+    const waiting = open.filter(k=>db.get('classes',k.k.class_id)?.instructor_id===u.id);
+    return `<section class="card"><div class="row between"><div><h2>${esc(u.name)}</h2><div class="small muted">${PAYTYPE[u.pay_type]}: ${tl(u.pay_type==='per_student'?u.fee_per_student:u.monthly_fee)}</div></div>${status}</div>
+      ${h.lines.length||h.fixed?`<div class="scroll"><table class="tbl"><thead><tr><th>Öğrenci</th><th>Kur</th><th>Bitiş</th><th class="r">Ücret</th><th class="r">Devam primi</th></tr></thead><tbody>
+      ${h.fixed?`<tr><td colspan="3">${h.fixedTxt}</td><td class="r num">${tl(h.fixed)}</td><td></td></tr>`:''}
+      ${h.lines.map(l=>`<tr><td>${esc(stName(l.k.k.student_id))}</td><td>${l.k.k.seq}.</td><td>${fdate(l.k.completeDate)}</td><td class="r num">${l.base?tl(l.base):'-'}</td><td class="r num">${l.bonus?'+'+tl(l.bonus):'-'}</td></tr>`).join('')}
+      </tbody></table></div>`:'<div class="empty">Bu ay tamamlanan kur yok.</div>'}
+      <div class="list" style="margin-top:6px">
+        <div class="item"><span class="grow">Bu ayın hakedişi</span><span class="money">${tl(h.total)}</span></div>
+        ${carry?`<div class="item"><span class="grow">${carry>0?'Önceki aylardan kalan borç':'Önceki aylarda fazla ödenen'}</span><span class="money" style="color:${carry>0?'var(--bad)':'var(--ok)'}">${carry>0?'+':'−'}${tl(Math.abs(carry))}</span></div>`:''}
+        ${pays.map(p=>`<div class="item"><span class="grow small muted">Ödeme · ${fdate(p.date)}${p.note?' · '+esc(p.note):''}</span><span class="money">−${tl(p.amount)}</span></div>`).join('')}
+        <div class="item"><b class="grow">${left>=0?'Ödenecek':'Fazla ödendi (gelecek aydan düşülür)'}</b><span class="slot" style="font-size:1.2rem">${tl(Math.abs(left))}</span></div>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="payout" data-id="${u.id}">Ödeme yaptım</button></div>
+      ${waiting.length?`<div class="small" style="color:var(--warn);margin-top:8px">Derslerini bitirip ödemesi eksik olduğu için sayılmayan: ${waiting.map(k=>esc(stName(k.k.student_id))).join(', ')}</div>`:''}
+    </section>`;
+  });
+  return `
+  <h1>Eğitmen hakedişi</h1>
+  <div class="card daynav"><button class="btn sm" data-act="hkm" data-n="-1" aria-label="Önceki ay">‹</button><div class="grow">${monthName(m)}</div><button class="btn sm" data-act="hkm" data-n="1" aria-label="Sonraki ay">›</button></div>
+  <div class="hint">Sadece 4 dersini bitiren <b>ve</b> o kurun ödemesini tamamlayan öğrenciler sayılır. Devam primi: 2. kur +${tl(SET().bonus2)}, 3. kur ve sonrası +${tl(SET().bonus3)}. Ödeme girince hakediş onaylanır; eksik ya da fazla ödeme sonraki aya devreder.</div>
+  ${cards.join('')}
+  <div class="card list"><div class="item"><b class="grow">Bu ayın toplam hakedişi</b><span class="money">${tl(grand)}</span></div><div class="item"><b class="grow">Ödenmesi kalan</b><span class="slot" style="font-size:1.2rem">${tl(grandLeft)}</span></div></div>`;
+}
+function sheetPayout(uid){
+  return () => { const u = db.get('users',uid); const m = ui.hkMonth; const h = hakedisFor(u,m); const left = h.total + carryFor(u,m) - sum(D.payouts.filter(p=>p.instructor_id===uid && p.month===m),p=>+p.amount);
+  return `<div class="sheet-h"><h2>Hakediş ödemesi</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="payout" data-id="${uid}">
+    <div class="small muted">${esc(u.name)} · ${monthName(m)} · kalan ${tl(Math.max(0,left))}</div>
+    <div class="grid2"><label class="f">Ödenen tutar (TL)<input id="po-amt" name="amount" type="number" inputmode="numeric" required value="${Math.max(0,Math.round(left))}"></label>
+    <label class="f">Tarih<input id="po-date" name="date" type="date" value="${today()}"></label></div>
+    <label class="f">Not<input id="po-note" name="note" placeholder="Örn: havale ile ödendi"></label>
+    <div class="row"><button class="btn pri" type="submit">Kaydet ve onayla</button></div>
+  </form>`; };
+}
+
+/* ---------- GELİR / GİDER ---------- */
+function vGelirGider(){
+  const m = ui.ggMonth || month(today());
+  const inc = D.payments.filter(p=>month(p.date)===m);
+  const pay = D.payouts.filter(p=>month(p.date)===m);
+  const exp = D.expenses.filter(e=>month(e.date)===m);
+  const tInc = sum(inc,p=>+p.amount), tPay = sum(pay,p=>+p.amount), tExp = sum(exp,e=>+e.amount);
+  const net = tInc - tPay - tExp;
+  const byMethod = Object.keys(METHOD).map(k=>[METHOD[k], sum(inc.filter(p=>p.method===k),p=>+p.amount)]).filter(x=>x[1]);
+  const byBranch = D.branches.map(b=>{ const bi = sum(inc.filter(p=>db.get('students',p.student_id)?.branch_id===b.id),p=>+p.amount); const be = sum(exp.filter(e=>e.branch_id===b.id),e=>+e.amount); return [b.name,bi,be]; });
+  const byCat = GIDER.map(c=>[c, sum(exp.filter(e=>e.category===c),e=>+e.amount)]).filter(x=>x[1]);
+  const mx = Math.max(tInc, tPay+tExp, 1);
+  const bar = (v,col) => `<div style="height:10px;border-radius:5px;background:var(--surface2);overflow:hidden"><div style="width:${Math.round(v/mx*100)}%;height:100%;background:${col}"></div></div>`;
+  const rows = [...inc.map(p=>({d:p.date,t:'Gelir',n:stName(p.student_id)+' · '+METHOD[p.method],a:+p.amount})), ...pay.map(p=>({d:p.date,t:'Gider',n:'Eğitmen hakedişi · '+usName(p.instructor_id),a:-p.amount})), ...exp.map(e=>({d:e.date,t:'Gider',n:e.category+(e.branch_id?' · '+brName(e.branch_id):'')+(e.note?' · '+e.note:''),a:-e.amount,id:e.id}))].sort((a,b)=>b.d.localeCompare(a.d));
+  return `
+  <div class="row between"><h1>Gelir / Gider</h1><button class="btn pri" data-act="newexp">+ Gider ekle</button></div>
+  <div class="card daynav"><button class="btn sm" data-act="ggm" data-n="-1" aria-label="Önceki ay">‹</button><div class="grow">${monthName(m)}</div><button class="btn sm" data-act="ggm" data-n="1" aria-label="Sonraki ay">›</button></div>
+  <section class="card stack">
+    <div class="row between"><span>Gelir (öğrenci ödemeleri)</span><span class="money" style="color:var(--ok)">${tl(tInc)}</span></div>${bar(tInc,'var(--ok)')}
+    <div class="row between"><span>Gider (hakediş ödemeleri + diğer giderler)</span><span class="money" style="color:var(--bad)">${tl(tPay+tExp)}</span></div>${bar(tPay+tExp,'var(--bad)')}
+    <div class="row between" style="border-top:1px solid var(--line);padding-top:10px"><b>Net</b><span class="slot" style="font-size:1.4rem;color:${net>=0?'var(--ok)':'var(--bad)'}">${net<0?'−':''}${tl(Math.abs(net))}</span></div>
+  </section>
+  <div class="grid2">
+    <section class="card"><h2>Şubelere göre</h2><div class="scroll"><table class="tbl"><thead><tr><th>Şube</th><th class="r">Gelir</th><th class="r">Gider</th></tr></thead><tbody>${byBranch.map(([n,i,e])=>`<tr><td>${esc(n)}</td><td class="r num">${tl(i)}</td><td class="r num">${tl(e)}</td></tr>`).join('')}<tr><td class="muted">Genel (şubesiz)</td><td></td><td class="r num">${tl(sum(exp.filter(e=>!e.branch_id),e=>+e.amount)+tPay)}</td></tr></tbody></table></div><div class="small muted">Hakediş ödemeleri genel gidere yazılır.</div></section>
+    <section class="card"><h2>Dağılım</h2><div class="list">
+      ${byMethod.map(([n,v])=>`<div class="item"><span class="grow">${n}</span><span class="money">${tl(v)}</span></div>`).join('')}
+      ${tPay?`<div class="item"><span class="grow">Eğitmen hakedişleri</span><span class="money" style="color:var(--bad)">−${tl(tPay)}</span></div>`:''}
+      ${byCat.map(([n,v])=>`<div class="item"><span class="grow">${n}</span><span class="money" style="color:var(--bad)">−${tl(v)}</span></div>`).join('')}
+      ${!byMethod.length && !byCat.length && !tPay ? '<div class="empty">Bu ay hareket yok.</div>':''}
+    </div></section>
+  </div>
+  <section class="card"><h2>Hareketler</h2>${rows.length?`<div class="list">${rows.map(r=>`<div class="item"><div class="grow"><div class="title">${esc(r.n)}</div><div class="small muted">${fdate(r.d)} · ${r.t}</div></div><span class="money" style="color:${r.a>=0?'var(--ok)':'var(--bad)'}">${r.a<0?'−':'+'}${tl(Math.abs(r.a))}</span>${r.id?`<button class="btn sm ghost danger" data-act="delexp" data-id="${r.id}" aria-label="Gideri sil">Sil</button>`:''}</div>`).join('')}</div>`:'<div class="empty">Bu ay hareket yok.</div>'}</section>`;
+}
+function sheetExpense(){
+  return () => `<div class="sheet-h"><h2>Gider ekle</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="expense"><div class="grid2">
+    <label class="f">Kalem<select id="ex-cat" name="category">${GIDER.map(g=>`<option>${g}</option>`).join('')}</select></label>
+    <label class="f">Şube<select id="ex-br" name="branch_id"><option value="">Genel</option>${D.branches.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>
+    <label class="f">Tutar (TL)<input id="ex-amt" name="amount" type="number" inputmode="numeric" required></label>
+    <label class="f">Tarih<input id="ex-date" name="date" type="date" value="${today()}"></label></div>
+    <label class="f">Açıklama<input id="ex-note" name="note"></label>
+    <div class="row"><button class="btn pri" type="submit">Kaydet</button></div></form>`;
+}
+
+/* ---------- GÖREVLER ---------- */
+function vGorevler(){
+  const admin = isAdmin(); const f = ui.taskTab || 'acik';
+  let L = D.tasks.filter(t=> admin ? true : (t.to_id===ME.id || t.from_id===ME.id));
+  L = L.filter(t=> f==='hepsi' ? true : t.status===f).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9') || (b.created_at||'').localeCompare(a.created_at||''));
+  const talepler = L.filter(t=>t.kind==='talep'); const gorevler = L.filter(t=>t.kind==='gorev');
+  const row = t => { const late = t.due && t.due<today() && t.status==='acik';
+    return `<div class="item" style="align-items:flex-start"><div class="grow"><div class="title">${esc(t.title)}</div>
+      ${t.body?`<div class="small muted">${esc(t.body)}</div>`:''}
+      <div class="small muted">${t.kind==='talep'?esc(usName(t.from_id))+' iletti':esc(usName(t.from_id))+' → '+esc(usName(t.to_id))} · ${fdate(t.created_at)}${t.due?` · <span style="${late?'color:var(--bad)':''}">son gün ${fdate(t.due)}</span>`:''}</div></div>
+      ${t.status==='acik' ? ((admin || t.to_id===ME.id) ? `<button class="btn sm" data-act="taskdone" data-id="${t.id}">Tamamlandı</button>` : pill('Bekliyor','warn')) : `<span class="stack" style="align-items:flex-end;gap:4px">${pill('Tamamlandı','ok')}<button class="btn sm ghost" data-act="taskopen" data-id="${t.id}">Geri aç</button></span>`}</div>`; };
+  return `
+  <div class="row between"><h1>${admin?'Görevler':'Görev / Talep'}</h1><div class="row">${admin?`<button class="btn pri" data-act="newtask" data-k="gorev">+ Görev ver</button>`:`<button class="btn pri" data-act="newtask" data-k="talep">+ Arıza / talep bildir</button>`}</div></div>
+  <div class="chips">${[['acik','Açık'],['tamam','Tamamlanan'],['hepsi','Hepsi']].map(([k,t])=>`<button class="chip ${f===k?'on':''}" data-act="taskt" data-k="${k}">${t}</button>`).join('')}</div>
+  <section class="card"><h2>${admin?'Eğitmenlerden gelen arıza ve talepler':'Yönetime ilettiklerim'}</h2>${talepler.length?`<div class="list">${talepler.map(row).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>
+  <section class="card"><h2>${admin?'Verilen görevler':'Bana verilen görevler'}</h2>${gorevler.length?`<div class="list">${gorevler.map(row).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
+}
+function sheetTask(kind){
+  return () => `<div class="sheet-h"><h2>${kind==='talep'?'Arıza / talep bildir':'Görev ver'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="task" data-k="${kind}">
+    <label class="f">${kind==='talep'?'Konu':'Görev'}<input id="tk-title" name="title" required placeholder="${kind==='talep'?'Örn: 2 numaralı makinenin iğnesi kırık':'Örn: Yeni öğrencileri WhatsApp grubuna ekle'}"></label>
+    <label class="f">Açıklama<textarea id="tk-body" name="body"></textarea></label>
+    ${kind==='gorev'?`<div class="grid2"><label class="f">Kime<select id="tk-to" name="to_id" required>${D.users.filter(u=>u.role!=='student' && u.active!==false).map(u=>`<option value="${u.id}">${esc(u.name)}${u.role==='instructor'?' (eğitmen)':u.role==='staff'?' (kayıt takip)':''}</option>`).join('')}</select></label>
+    <label class="f">Son gün<input id="tk-due" name="due" type="date"></label></div>`:''}
+    <div class="row"><button class="btn pri" type="submit">${kind==='talep'?'Yönetime gönder':'Görevi ver'}</button></div>
+  </form>`;
+}
+
+/* ---------- AYARLAR ---------- */
+function vAyarlar(){
+  const st = SET();
+  return `<h1>Ayarlar</h1>
+  <form class="stack" data-form="settings">
+    <section class="card stack"><h2>Paketler ve ücretler</h2>
+      ${Object.entries(st.packages).map(([k,p])=>`<div class="grid2"><label class="f">Paket adı<input id="pk-ad-${k}" name="ad_${k}" value="${esc(p.ad)}"></label><div class="row" style="align-items:flex-end;flex-wrap:nowrap"><label class="f grow">Ücret (TL)<input id="pk-f-${k}" name="fiyat_${k}" type="number" value="${p.fiyat}"></label><label class="f" style="width:96px">Kur sayısı<input id="pk-k-${k}" name="kur_${k}" type="number" min="1" value="${p.kur}"></label></div></div>`).join('')}
+      <div class="small muted">Kayıt sırasında öğrenciye özel ücret de yazılabilir. Burada değişen ücret sadece yeni kayıtlara uygulanır.</div>
+    </section>
+    <section class="card stack"><h2>Devam primi</h2>
+      <div class="grid2"><label class="f">2. kura devam (TL)<input id="st-b2" name="bonus2" type="number" value="${st.bonus2}"></label><label class="f">3. kur ve sonrası (TL)<input id="st-b3" name="bonus3" type="number" value="${st.bonus3}"></label></div>
+    </section>
+    <section class="card stack"><h2>Kontenjan</h2>
+      <div class="grid2"><label class="f">Yeni sınıfların kontenjanı<input id="st-cap" name="capacity" type="number" value="${st.capacity}"></label><label class="f">Uyarıyla alınabilecek en fazla kişi<input id="st-max" name="max_capacity" type="number" value="${st.max_capacity}"></label></div>
+      <div class="small muted">Her sınıfın kendi kontenjanı Sınıflar sayfasından ayrıca değiştirilebilir.</div>
+    </section>
+    <section class="card stack"><h2>Şubeler</h2>
+      ${D.branches.map(b=>`<label class="f">Şube adı<input id="br-${b.id}" name="br_${b.id}" value="${esc(b.name)}"></label>`).join('')}
+      <label class="f">Yeni şube ekle<input id="br-new" name="br_new" placeholder="Boş bırakabilirsiniz"></label>
+    </section>
+    <div class="row"><button class="btn pri" type="submit">Ayarları kaydet</button></div>
+  </form>`;
+}
+
+/* ---------- EKİP ---------- */
+function vEkip(){
+  return `
+  <div class="row between"><h1>Ekip</h1><div class="row"><button class="btn" data-act="newstaff">+ Kayıt takip / yönetici</button><button class="btn pri" data-act="newuser">+ Eğitmen ekle</button></div></div>
+  <div class="hint"><b>Yönetici:</b> her şeyi görür. <b>Kayıt takip sorumlusu:</b> adaylar, kayıt, ödeme, yoklama, kasa ve havaleler; hakediş, gelir-gider ve ayarları görmez. <b>Eğitmen:</b> sadece kendi sınıfları, yoklama ve elden aldığı para.</div>
+  <section class="card"><h2>Ofis</h2><div class="list">${D.users.filter(u=>u.role==='admin'||u.role==='staff').map(u=>`<div class="item"><div class="grow tap" data-act="editstaff" data-id="${u.id}" style="cursor:pointer"><div class="title">${esc(u.name)}</div><div class="small muted">${esc(u.email||'e-posta yok')}</div></div>${pill(ROLE[u.role], u.role==='admin'?'acc':'')}${loginBtn(u)}</div>`).join('')}</div></section>
+  <section class="card"><h2>Eğitmenler</h2><div class="list">${D.users.filter(u=>u.role==='instructor').map(u=>`<div class="item"><div class="grow tap" data-act="edituser" data-id="${u.id}" style="cursor:pointer"><div class="title">${esc(u.name)}</div><div class="small muted">${D.classes.filter(c=>c.instructor_id===u.id && c.active).map(c=>esc(brName(c.branch_id))+' '+GUN[c.weekday].slice(0,3)+' '+c.time).join(' · ')||'Sınıfı yok'}</div></div><span class="small muted">${PAYTYPE[u.pay_type]}: ${tl(u.pay_type==='per_student'?u.fee_per_student:u.monthly_fee)}</span>${loginBtn(u)}</div>`).join('')}</div></section>`;
+}
+function loginBtn(u){
+  if(u.id===ME?.id) return '';
+  return u.auth_id ? `<button class="btn sm ghost" data-act="gencode" data-id="${u.id}" data-reset="1" title="Şifresini unuttuysa">Yeniden kod</button>` : `<button class="btn sm" data-act="gencode" data-id="${u.id}">Giriş kodu ver</button>`;
+}
+function sheetUser(id){
+  const u = id ? db.get('users',id) : {name:'',phone:'',role:'instructor',pay_type:'per_student',fee_per_student:1500,monthly_fee:0,active:true};
+  return () => `
+  <div class="sheet-h"><h2>${id?'Eğitmen':'Yeni eğitmen'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="user" data-id="${id||''}">
+    <div class="grid2">
+      <label class="f">Ad<input id="us-name" name="name" required value="${esc(u.name)}"></label>
+      <label class="f">Telefon<input id="us-phone" name="phone" value="${esc(u.phone||'')}"></label>
+      <label class="f">Ücret şekli<select id="us-pt" name="pay_type">${Object.entries(PAYTYPE).map(([k,v])=>`<option value="${k}" ${u.pay_type===k?'selected':''}>${v}</option>`).join('')}</select></label>
+      <label class="f">Öğrenci başı ücret (TL)<input id="us-fee" name="fee_per_student" type="number" value="${u.fee_per_student||0}"></label>
+      <label class="f">Sabit ücret (aylık, haftalık ya da günlük, TL)<input id="us-mon" name="monthly_fee" type="number" value="${u.monthly_fee||0}"></label>
+      <label class="f">E-posta (giriş için)<input id="us-mail" name="email" type="email" value="${esc(u.email||'')}"></label>
+    </div>
+    <div class="row"><button class="btn pri" type="submit">Kaydet</button></div>
+  </form>`;
+}
+
+function sheetStaff(id){
+  const u = id ? db.get('users',id) : {name:'',phone:'',email:'',role:'staff'};
+  return () => `<div class="sheet-h"><h2>${id?'Ekip üyesi':'Yeni ekip üyesi'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="staff" data-id="${id||''}"><div class="grid2">
+    <label class="f">Ad<input id="sf-name" name="name" required value="${esc(u.name)}"></label>
+    <label class="f">Görevi<select id="sf-role" name="role"><option value="staff" ${u.role==='staff'?'selected':''}>Kayıt takip sorumlusu</option><option value="admin" ${u.role==='admin'?'selected':''}>Yönetici</option></select></label>
+    <label class="f">Telefon<input id="sf-phone" name="phone" value="${esc(u.phone||'')}"></label>
+    <label class="f">E-posta (giriş için)<input id="sf-mail" name="email" type="email" value="${esc(u.email||'')}"></label></div>
+    <div class="row"><button class="btn pri" type="submit">Kaydet</button></div></form>`;
+}
+
+/* ---------- EĞİTMEN: ÖĞRENCİLERİM ---------- */
+function vOgrencilerim(){
+  const S = D.students.filter(s=>{ const c = X.studentClass(s.id); return c && c.instructor_id===ME.id; }).sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+  return `<h1>Öğrencilerim</h1>
+  <div class="hint">Kalan ders ve borcu buradan görüp öğrencinize hatırlatabilirsiniz.</div>
+  <section class="card">${S.length?`<div class="list">${S.map(studentRow).join('')}</div>`:'<div class="empty">Aktif öğrenciniz yok.</div>'}</section>`;
+}
+
+/* ---------- olaylar ---------- */
+let toastT;
+function toast(m){ clearTimeout(toastT); document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; t.setAttribute('role','status'); document.body.appendChild(t); toastT = setTimeout(()=>t.remove(), 3200); }
+function open(fn){ ui.sheet = fn; render(); }
+function close(){ ui.sheet = null; ui.draft = {}; render(); }
+
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if(!el) return;
+  const a = el.dataset.act, id = el.dataset.id;
+  if(a==='closebg'){ if(e.target===el) close(); return; }
+  e.preventDefault();
+  try{
+  switch(a){
+    case 'close': close(); break;
+    case 'reset': seed(); ME = D.users[0]; ui.sheet=null; render(); toast('Örnek veri yüklendi'); break;
+    case 'logout': await sb.auth.signOut(); location.reload(); break;
+    case 'password': open(sheetPassword()); break;
+    case 'gencode': { const u = db.get('users',id); if(!u.email){ toast('Önce kişinin e-postasını girin'); break; }
+      if(DEMO){ open(sheetCode(u, String(100000+Math.floor(Math.random()*900000)))); break; }
+      const r = await callTeam({action:'create_code', user_id:id, reset: el.dataset.reset==='1'}); if(r.error){ toast(r.error); break; } open(sheetCode(u, r.code)); break; }
+    case 'leadf': ui.leadFilter = el.dataset.k; render(); break;
+    case 'newlead': ui.draft = {}; open(sheetLead(null)); break;
+    case 'lead': ui.draft = {}; open(sheetLead(id)); break;
+    case 'dellead': await db.del('leads',id); close(); toast('Aday silindi'); break;
+    case 'lead2reg': { const form = el.closest('form'); if(form) await saveLead(form, true); ui.draft = {}; open(sheetRegister({leadId:id})); break; }
+    case 'newreg': ui.draft = {}; open(sheetRegister()); break;
+    case 'continue': ui.draft = {}; open(sheetRegister({studentId:id})); break;
+    case 'student': ui.draft = {}; open(sheetStudent(id)); break;
+    case 'editstu': open(sheetEditStudent(id)); break;
+    case 'movekur': open(sheetMoveKur(id)); break;
+    case 'newpay': ui.draft = {}; open(sheetPay(id)); break;
+    case 'payt': ui.payTab = el.dataset.k; render(); break;
+    case 'day': ui.day = +el.dataset.n===0 ? today() : addDays(ui.day, +el.dataset.n); render(); break;
+    case 'openclass': ui.openClass = ui.openClass===id ? null : id; render(); break;
+    case 'mark': await mark(el.dataset.k, el.dataset.c, el.dataset.v); render(); break;
+    case 'addguest': open(sheetGuest(id)); break;
+    case 'guest': { const k = db.get('kurs',el.dataset.k); await db.ins('attendance',{kur_id:k.id,student_id:k.student_id,class_id:el.dataset.c,date:ui.day,status:el.dataset.v,by:ME.id}); close(); toast(el.dataset.v==='ek'?'Ek ders olarak eklendi':'Telafi olarak eklendi'); break; }
+    case 'unguest': await db.del('attendance',id); render(); break;
+    case 'newclass': open(sheetClass(null)); break;
+    case 'gridbr': ui.gridBranch = id; render(); break;
+    case 'gridw': ui.gridWeek = addDays(ui.gridWeek || monday(today()), +el.dataset.n); render(); break;
+    case 'gridpick': ui.draft = {}; open(sheetRegister({classId:id, date:el.dataset.d})); break;
+    case 'editclass': open(sheetClass(id)); break;
+    case 'confirm': await db.upd('payments',id,{handed:'onaylandi',confirmed_by:ME.id}); render(); toast('Kasaya alındı'); break;
+    case 'confirmall': for(const p of D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi')) await db.upd('payments',p.id,{handed:'onaylandi',confirmed_by:ME.id}); render(); toast('Hepsi kasaya alındı'); break;
+    case 'handover': open(sheetHandover()); break;
+    case 'bankt': ui.bankTab = el.dataset.k; render(); break;
+    case 'bankpaste': open(sheetBank()); break;
+    case 'txmatch': await matchTx(db.get('bank_txs',id), el.dataset.s); render(); toast('Ödeme öğrenciye işlendi'); break;
+    case 'txignore': await db.upd('bank_txs',id,{status:'ilgisiz'}); render(); break;
+    case 'txundo': await db.upd('bank_txs',id,{status:'bekliyor'}); render(); break;
+    case 'hkm': { const [y,m] = ui.hkMonth.split('-').map(Number); const d = new Date(y, m-1+(+el.dataset.n), 1); ui.hkMonth = `${d.getFullYear()}-${pad(d.getMonth()+1)}`; render(); break; }
+    case 'newuser': open(sheetUser(null)); break;
+    case 'newstaff': open(sheetStaff(null)); break;
+    case 'editstaff': open(sheetStaff(id)); break;
+    case 'payout': open(sheetPayout(id)); break;
+    case 'newexp': open(sheetExpense()); break;
+    case 'delexp': await db.del('expenses',id); render(); toast('Gider silindi'); break;
+    case 'ggm': { const [y,m] = (ui.ggMonth||month(today())).split('-').map(Number); const d = new Date(y, m-1+(+el.dataset.n), 1); ui.ggMonth = `${d.getFullYear()}-${pad(d.getMonth()+1)}`; render(); break; }
+    case 'newtask': open(sheetTask(el.dataset.k)); break;
+    case 'taskt': ui.taskTab = el.dataset.k; render(); break;
+    case 'taskdone': await db.upd('tasks',id,{status:'tamam',done_at:today(),done_by:ME.id}); render(); toast('Tamamlandı olarak işaretlendi'); break;
+    case 'taskopen': await db.upd('tasks',id,{status:'acik'}); render(); break;
+    case 'edituser': open(sheetUser(id)); break;
+  }
+  }catch(err){ console.error(err); }
+});
+
+document.addEventListener('change', async e => {
+  const el = e.target; const a = el.dataset.change; if(!a) return;
+  if(a==='who'){ ME = db.get('users', el.value); try{ localStorage.setItem(LS_KEY+'-me', ME.id); }catch(_){} location.hash = ''; ui.sheet = null; render(); return; }
+  if(a==='leadimg'){
+    const f = el.files[0]; if(!f) return;
+    const form = el.closest('form'); const draft = collectLeadDraft(form);
+    draft.image = await shrinkImage(f);
+    ui.draft.ocrMsg = DEMO ? 'Fotoğraf eklendi. Deneme sürümünde otomatik okuma kapalı, telefonu ve ismi siz yazın.' : 'Fotoğraf okunuyor…';
+    render();
+    if(!DEMO){ try{ const txt = await ocr(draft.image); const got = extractLead(txt); draft.raw = txt; ['name','phone','branch_id'].forEach(k=>{ if(!draft[k] && got[k]) draft[k] = got[k]; }); ui.draft.ocrMsg = got.phone ? 'Okundu. Bilgileri kontrol edin.' : 'Telefon okunamadı, lütfen elle yazın.'; }catch(err){ ui.draft.ocrMsg = 'Fotoğraf okunamadı, bilgileri elle yazın.'; } render(); }
+    return;
+  }
+  if(a==='leadraw'){ const form = el.closest('form'); const draft = collectLeadDraft(form); const got = extractLead(el.value); ['name','phone','branch_id'].forEach(k=>{ if(!draft[k] && got[k]) draft[k] = got[k]; }); render(); return; }
+  if(a==='regf'){ const d = ui.draft.reg; const f = el.closest('form'); collectReg(f,d); if(el.name==='package') d.price = null; if(el.name==='branch_id') d.class_id=''; if(el.name==='class_id') d.start_date=''; render(); return; }
+  if(a==='payf'){ const d = ui.draft.pay; const fd = new FormData(el.closest('form')); for(const [k,v] of fd) d[k]=v; render(); return; }
+  if(a==='txpick'){ if(el.value){ await matchTx(db.get('bank_txs',el.dataset.id), el.value); render(); toast('Ödeme öğrenciye işlendi'); } return; }
+});
+document.addEventListener('input', e => {
+  if(e.target.dataset.input==='stuq'){ ui.stuQ = e.target.value; const pos = e.target.selectionStart; render(); const i = $('#stu-q'); i.focus(); i.setSelectionRange(pos,pos); }
+});
+function collectLeadDraft(form){
+  const id = form.dataset.id; const target = id ? db.get('leads',id) : (ui.draft.lead ||= {});
+  const fd = new FormData(form); for(const [k,v] of fd) if(k!=='raw' || v) target[k] = v;
+  target.raw = fd.get('raw') || target.raw;
+  return target;
+}
+function collectReg(f,d){ const fd = new FormData(f); for(const [k,v] of fd) d[k] = k==='price' ? (v===''?null:+v) : v; }
+async function saveLead(form, quiet){
+  const id = form.dataset.id; const fd = new FormData(form);
+  const row = {name:(fd.get('name')||'').trim(), phone:(fd.get('phone')||'').replace(/\s/g,''), branch_id:fd.get('branch_id')||null, interest:fd.get('interest'), status:fd.get('status'), call_on:fd.get('call_on')||null, notes:fd.get('notes')||''};
+  if(id){ const l = db.get('leads',id); row.image = l.image||null; await db.upd('leads',id,row); }
+  else { row.image = ui.draft.lead?.image||null; row.created_at = today(); row.created_by = ME.id; const l = await db.ins('leads',row); form.dataset.id = l.id; return l; }
+  if(!quiet) toast('Kaydedildi');
+}
+
+document.addEventListener('submit', async e => {
+  const f = e.target; const kind = f.dataset.form; if(!kind) return;
+  e.preventDefault();
+  const fd = new FormData(f); const id = f.dataset.id;
+  try{
+  if(kind==='lead'){ if(!fd.get('phone') && !fd.get('name')){ toast('En azından telefon veya isim yazın'); return; } await saveLead(f); close(); toast('Aday kaydedildi'); }
+  if(kind==='reg'){
+    const d = ui.draft.reg; collectReg(f,d);
+    if(!d.class_id){ toast('Sınıf seçin'); return; }
+    { const c = db.get('classes',d.class_id); const n = classLoad(c.id, d.start_date || today()); const already = d.studentId && X.curKur[d.studentId]?.class_id===c.id; if(!already && n>=maxCap()){ toast(`Bu sınıfta ${maxCap()} kişi var, daha fazla alınamaz`); return; } }
+    let st;
+    if(d.studentId){ st = db.get('students',d.studentId); }
+    else st = await db.ins('students',{created_at:today(),name:d.name.trim(),phone:(d.phone||'').replace(/\s/g,''),payer_names:'',branch_id:d.branch_id,notes:d.notes||'',lead_id:d.leadId,user_id:null});
+    const P = PKG[d.package]; const price = d.price ?? P.fiyat;
+    const reg = await db.ins('registrations',{student_id:st.id,package:d.package,price,kur_count:P.kur,created_at:today(),created_by:ME.id,status:'aktif'});
+    const prev = D.kurs.filter(k=>k.student_id===st.id && k.status!=='iptal').length;
+    const start = d.start_date || today();
+    for(let i=1;i<=P.kur;i++) await db.ins('kurs',{registration_id:reg.id,student_id:st.id,class_id:d.class_id,seq:prev+i,idx:i,start_date:addDays(start,28*(i-1)),status:'aktif'});
+    if(+d.pay_amount>0) await db.ins('payments',{student_id:st.id,registration_id:reg.id,amount:+d.pay_amount,date:today(),method:d.pay_method,holder_id:d.pay_method==='elden'?ME.id:null,handed:d.pay_method==='elden'?(isAdmin()?'onaylandi':'yok'):null,note:'Kayıtta alındı',by:ME.id});
+    if(d.leadId) await db.upd('leads',d.leadId,{status:'kayit',student_id:st.id});
+    ui.draft = {}; open(sheetStudent(st.id)); toast('Kayıt tamamlandı. Sınıfın WhatsApp grubuna eklemeyi unutmayın.');
+  }
+  if(kind==='stu'){ await db.upd('students',id,{name:fd.get('name').trim(),phone:fd.get('phone').replace(/\s/g,''),payer_names:fd.get('payer_names'),branch_id:fd.get('branch_id'),notes:fd.get('notes')}); open(sheetStudent(id)); toast('Kaydedildi'); }
+  if(kind==='movekur'){ const k = db.get('kurs',id); const to = fd.get('class_id'); if(to!==k.class_id && classLoad(to, k.start_date>today()?k.start_date:today())>=maxCap()){ toast(`Bu sınıfta ${maxCap()} kişi var, daha fazla alınamaz`); return; } const targets = fd.get('later') ? D.kurs.filter(x=>x.registration_id===k.registration_id && x.idx>=k.idx) : [k]; for(const x of targets) await db.upd('kurs',x.id,{class_id:to}); open(sheetStudent(k.student_id)); toast('Sınıf değişti'); }
+  if(kind==='pay'){
+    const d = ui.draft.pay; for(const [k,v] of fd) d[k]=v;
+    const amt = +d.amount; if(!(amt>0) || !d.student_id){ toast('Öğrenci ve tutar gerekli'); return; }
+    X = derive(); const reg = openReg(d.student_id);
+    const elden = d.method==='elden'; const holder = elden ? (d.holder_id||ME.id) : null; const holderAdmin = elden && ['admin','staff'].includes(db.get('users',holder)?.role);
+    await db.ins('payments',{student_id:d.student_id,registration_id:reg?.id||null,amount:amt,date:d.date||today(),method:d.method,holder_id:holder,handed:elden?(holderAdmin?'onaylandi':'yok'):null,note:d.note||'',by:ME.id});
+    const sid = d.student_id; ui.draft = {};
+    if(isAdmin()) open(sheetStudent(sid)); else close();
+    toast(elden && !holderAdmin ? 'Ödeme girildi. Teslim edince "Teslim ettim" deyin.' : 'Ödeme kaydedildi');
+  }
+  if(kind==='class'){ const row = {branch_id:fd.get('branch_id'),weekday:+fd.get('weekday'),time:fd.get('time'),level:fd.get('level'),instructor_id:fd.get('instructor_id'),capacity:+fd.get('capacity')||5,active:!!fd.get('active')}; if(id) await db.upd('classes',id,row); else await db.ins('classes',row); close(); toast('Sınıf kaydedildi'); }
+  if(kind==='handover'){ const ids = fd.getAll('p'); const to = fd.get('to'); for(const pid of ids) await db.upd('payments',pid,{handed:'teslim_edildi',handed_to:to,handed_at:today()}); close(); toast(`${usName(to)} onaylayınca kasaya geçecek`); }
+  if(kind==='bank'){ const list = parseBank(fd.get('raw')||''); if(!list.length){ toast('Mailde tutar ve gönderen bulunamadı. Metnin tamamını yapıştırın.'); return; } const r = await addBankTxs(list); close(); ui.bankTab = r.unmatched ? 'bekliyor' : 'eslesti'; render(); toast(`${list.length} işlem okundu: ${r.matched} eşleşti, ${r.unmatched} eşleşmedi${r.ignored?', '+r.ignored+' eğitim dışı':''}`); }
+  if(kind==='user'){ const row = {name:fd.get('name').trim(),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),role:'instructor',pay_type:fd.get('pay_type'),fee_per_student:+fd.get('fee_per_student')||0,monthly_fee:+fd.get('monthly_fee')||0,active:true}; if(id) await db.upd('users',id,row); else { row.start_month = month(today()); await db.ins('users',row); } close(); toast('Kaydedildi'); }
+  if(kind==='password'){ const {error} = await sb.auth.updateUser({password:fd.get('password')}); if(error){ toast('Şifre değiştirilemedi: '+error.message); return; } close(); toast('Şifreniz değişti'); }
+  if(kind==='staff'){ const row = {name:fd.get('name').trim(),role:fd.get('role'),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),active:true}; if(id===ME.id && row.role!=='admin'){ toast('Kendi yönetici yetkinizi kaldıramazsınız'); return; } if(id) await db.upd('users',id,row); else await db.ins('users',row); close(); toast('Kaydedildi'); }
+  if(kind==='expense'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('expenses',{date:fd.get('date')||today(),category:fd.get('category'),branch_id:fd.get('branch_id')||null,amount:amt,note:fd.get('note')||'',by:ME.id}); close(); toast('Gider kaydedildi'); }
+  if(kind==='payout'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('payouts',{instructor_id:id,month:ui.hkMonth,amount:amt,date:fd.get('date')||today(),note:fd.get('note')||'',by:ME.id}); close(); toast('Ödeme kaydedildi'); }
+  if(kind==='task'){ const k = f.dataset.k; await db.ins('tasks',{kind:k,title:fd.get('title').trim(),body:fd.get('body')||'',from_id:ME.id,to_id:k==='gorev'?fd.get('to_id'):null,status:'acik',due:fd.get('due')||null,created_at:today()}); close(); toast(k==='talep'?'Yönetime iletildi':'Görev verildi'); }
+  if(kind==='settings'){
+    const st = JSON.parse(JSON.stringify(SET()));
+    for(const k of Object.keys(st.packages)){ st.packages[k].ad = fd.get('ad_'+k)||st.packages[k].ad; st.packages[k].fiyat = +fd.get('fiyat_'+k)||0; st.packages[k].kur = Math.max(1,+fd.get('kur_'+k)||1); }
+    st.bonus2 = +fd.get('bonus2')||0; st.bonus3 = +fd.get('bonus3')||0; st.capacity = +fd.get('capacity')||5; st.max_capacity = Math.max(st.capacity, +fd.get('max_capacity')||st.capacity);
+    if(D.settings.length) await db.upd('settings','main',{packages:st.packages,bonus2:st.bonus2,bonus3:st.bonus3,capacity:st.capacity,max_capacity:st.max_capacity}); else await db.ins('settings',st);
+    for(const b of D.branches){ const v = (fd.get('br_'+b.id)||'').trim(); if(v && v!==b.name) await db.upd('branches',b.id,{name:v}); }
+    const nb = (fd.get('br_new')||'').trim(); if(nb) await db.ins('branches',{name:nb});
+    render(); toast('Ayarlar kaydedildi');
+  }
+  }catch(err){ console.error(err); }
+});
+document.addEventListener('visibilitychange', async ()=>{ if(!DEMO && document.visibilityState==='visible' && ME && !ui.sheet){ try{ await remote.load(); render(); }catch(_){} } });
+window.addEventListener('hashchange', ()=>{ ui.sheet = null; render(); window.scrollTo(0,0); });
+
+/* ---------- açılış ---------- */
+async function boot(){
+  if(DEMO){
+    const ok = await local.load(); if(!ok || !D.users.length || !D.settings?.length || !D.tasks || !D.expenses) seed();
+    let mid = null; try{ mid = localStorage.getItem(LS_KEY+'-me'); }catch(_){}
+    ME = db.get('users', mid) || D.users[0];
+    render(); return;
+  }
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session) return loginView();
+  try{ await remote.load(); }catch(e){ $('#app').innerHTML = `<main><div class="card">Veriler yüklenemedi: ${esc(e.message)}</div></main>`; return; }
+  ME = D.users.find(u=>u.auth_id===session.user.id);
+  if(ME?.role==='student'){ $('#app').innerHTML = `<main><div class="card">Öğrenci uygulaması yakında.</div></main>`; return; }
+  if(!ME){ $('#app').innerHTML = `<main><div class="card">Bu hesap henüz ekibe eklenmemiş. Nurettin Bey'e haber verin.</div></main>`; return; }
+  render();
+}
+function loginView(mode){
+  const act = mode==='act';
+  $('#app').innerHTML = `<main style="max-width:420px;padding-top:10vh"><div class="row" style="gap:12px">${LOGO_GREEN}<div><h1>Boutich Akademi</h1><div class="muted small">${act?'Hesabınızı etkinleştirin':'Ekip girişi'}</div></div></div>
+  ${act ? `<form class="card stack" id="actf"><div class="small muted">Yöneticinin size verdiği 6 haneli kodu ve kendi belirleyeceğiniz şifreyi yazın.</div>
+    <label class="f">E-posta<input id="ac-mail" name="email" type="email" required autocomplete="username"></label>
+    <label class="f">Etkinleştirme kodu<input id="ac-code" name="code" inputmode="numeric" required maxlength="6"></label>
+    <label class="f">Yeni şifre (en az 6 karakter)<input id="ac-pass" name="password" type="password" required minlength="6" autocomplete="new-password"></label>
+    <button class="btn pri">Hesabımı etkinleştir</button><div class="small" id="ac-msg" style="color:var(--bad)"></div>
+    <a href="#" class="small" id="to-login">Giriş ekranına dön</a></form>`
+  : `<form class="card stack" id="login"><label class="f">E-posta<input id="lg-mail" name="email" type="email" required autocomplete="username"></label><label class="f">Şifre<input id="lg-pass" name="password" type="password" required autocomplete="current-password"></label><button class="btn pri">Giriş yap</button><div class="small" id="lg-msg" style="color:var(--bad)"></div>
+    <a href="#" class="small" id="to-act">İlk kez mi giriyorsunuz? Kodla hesabınızı etkinleştirin</a></form>`}</main>`;
+  if(act){
+    $('#to-login').onclick = e => { e.preventDefault(); loginView(); };
+    $('#actf').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); $('#ac-msg').textContent = '';
+      try{ const r = await callTeam({action:'activate', email:fd.get('email'), code:fd.get('code'), password:fd.get('password')}, false);
+        if(r.error){ $('#ac-msg').textContent = r.error; return; }
+        const {error} = await sb.auth.signInWithPassword({email:String(fd.get('email')).trim().toLowerCase(), password:fd.get('password')});
+        if(error){ loginView(); return; } boot();
+      }catch(err){ $('#ac-msg').textContent = 'Bağlantı sorunu, tekrar deneyin.'; } };
+  } else {
+    $('#to-act').onclick = e => { e.preventDefault(); loginView('act'); };
+    $('#login').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); const {error} = await sb.auth.signInWithPassword({email:String(fd.get('email')).trim().toLowerCase(),password:fd.get('password')}); if(error){ $('#lg-msg').textContent = 'E-posta veya şifre hatalı.'; return; } boot(); };
+  }
+}
+async function callTeam(payload, auth=true){
+  const headers = {'Content-Type':'application/json', apikey:CFG.supabaseKey};
+  if(auth){ const {data:{session}} = await sb.auth.getSession(); if(session) headers.Authorization = 'Bearer '+session.access_token; }
+  const r = await fetch(CFG.supabaseUrl+'/functions/v1/team', {method:'POST', headers, body:JSON.stringify(payload)});
+  return r.json();
+}
+function sheetCode(u, code){
+  return () => `<div class="sheet-h"><h2>Giriş kodu</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <div class="hint">${esc(u.name)} uygulamayı açıp "İlk kez mi giriyorsunuz?" bağlantısına dokunsun, e-postasını (<b>${esc(u.email)}</b>), bu kodu ve kendi şifresini yazsın. Kod 7 gün geçerli ve bir kez kullanılır.</div>
+  <div class="slot" style="font-size:2.4rem;letter-spacing:.3em;text-align:center;user-select:all">${esc(code)}</div>
+  <div class="small muted">Kodu WhatsApp'tan kişiye gönderebilirsiniz.</div>`;
+}
+function sheetPassword(){
+  return () => `<div class="sheet-h"><h2>Şifremi değiştir</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <form class="stack" data-form="password"><label class="f">Yeni şifre (en az 6 karakter)<input id="pw-new" name="password" type="password" minlength="6" required autocomplete="new-password"></label><div class="row"><button class="btn pri" type="submit">Kaydet</button></div></form>`;
+}
+boot();
+</script>
+
+</body>
+</html>
