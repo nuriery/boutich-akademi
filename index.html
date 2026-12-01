@@ -109,17 +109,21 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:500;text-decoration:none;color:var(--ink);min-height:40px}
 .btn:hover{border-color:var(--accent)}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.btn.sm{padding:5px 10px;min-height:32px;font-size:.86rem}
+.btn.sm{padding:6px 11px;min-height:36px;font-size:.86rem}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--accent)}
 .btn.danger{color:var(--bad)}
 .btn:focus-visible,.seg button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
-.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:.84rem;cursor:pointer;white-space:nowrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 13px;min-height:36px;font-size:.84rem;cursor:pointer;white-space:nowrap}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
 .seg button{border:0;background:var(--surface);padding:8px 11px;cursor:pointer;font-size:.86rem;font-weight:500;min-height:38px}
 .seg button + button{border-left:1px solid var(--line)}
 .seg4{display:flex;width:100%}.seg4 button{flex:1 1 auto;padding:8px 4px;font-size:.82rem;min-width:0;white-space:nowrap}
+.chip:focus-visible,[data-act][tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body.locked{overflow:hidden}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .seg button.on-var,:root:not([data-theme="light"]) .seg button.on-yok,:root:not([data-theme="light"]) .seg button.on-izinli{color:#08170F}}
+:root[data-theme="dark"] .seg button.on-var,:root[data-theme="dark"] .seg button.on-yok,:root[data-theme="dark"] .seg button.on-izinli{color:#08170F}
 .seg button.on-var{background:var(--ok);color:#fff}
 .seg button.on-yok{background:var(--bad);color:#fff}
 .seg button.on-izinli{background:var(--warn);color:#fff}
@@ -427,6 +431,7 @@ function occ(cid, weekStart){
   return ids.size;
 }
 const classLoad = (cid, date) => occ(cid, monday(date || today()));
+function peakLoad(cid, start, weeks){ let best = {n:-1, week:monday(start)}; const m0 = monday(start); for(let w=0; w<Math.min(weeks,30); w++){ const wk = addDays(m0, 7*w); const n = occ(cid, wk); if(n > best.n) best = {n, week:wk}; } return best; }
 const maxCap = () => +SET().max_capacity || 6;
 
 /* ---------- banka maili okuma ---------- */
@@ -562,6 +567,7 @@ function render(){
     <nav class="tabs" aria-label="Sekmeler">${tabs.map(([k,t,i])=>`<a href="#${k}" class="${r===k || (k==='menu' && !TAB_ADMIN.includes(r))?'on':''}">${ic(i)}<span>${t}</span>${(k==='menu'?extraDot:b[k])?`<span class="dot">${k==='menu'?extraDot:b[k]}</span>`:''}</a>`).join('')}</nav>
   </div>
   ${ui.sheet ? `<div class="sheet-bg" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true">${ui.sheet()}</div></div>` : ''}`;
+  a11yPass();
 }
 function whoBox(){
   if(DEMO){
@@ -687,7 +693,8 @@ function parseVCards(text){
   for(const block of unfolded.split(/BEGIN:VCARD/i).slice(1)){
     const c = {name:'', phones:[], note:'', org:'', phonetic:'', related:''};
     // QP satır devamları (=\n) birleşsin
-    const lines = block.replace(/=\n/g,'').split('\n');
+    const raw = block.split('\n'), lines = [];
+    for(let i=0;i<raw.length;i++){ let ln = raw[i]; if(/QUOTED-PRINTABLE/i.test(ln.split(':')[0])){ while(ln.endsWith('=') && i+1<raw.length){ ln = ln.slice(0,-1) + raw[++i]; } } lines.push(ln); }
     for(let line of lines){
       const i = line.indexOf(':'); if(i<0) continue;
       const head = line.slice(0,i), up = head.toUpperCase(); let val = line.slice(i+1).trim();
@@ -696,7 +703,7 @@ function parseVCards(text){
       const key = up.split(';')[0].replace(/^ITEM\d+\./,'');
       if(key==='FN') c.name = val;
       else if(key==='N' && !c.name) c.name = val.split(';').slice(0,3).reverse().filter(Boolean).join(' ').trim();
-      else if(key==='TEL') c.phones.push(val.replace(/[^\d+]/g,''));
+      else if(key==='TEL'){ const ph = val.replace(/[^\d+]/g,''); if(/CELL|MOBILE|IPHONE/.test(up) || /^(\+?90|0090|0)?5/.test(ph)) c.phones.unshift(ph); else c.phones.push(ph); }
       else if(key==='NOTE') c.note = (c.note?c.note+'\n':'') + val;
       else if(key==='ORG' || key==='TITLE') c.org = [c.org, val.replace(/;+$/,'').replace(/;/g,' ')].filter(Boolean).join(' ');
       else if(key.startsWith('X-PHONETIC') || key==='SORT-STRING' || key==='SOUND') c.phonetic = [c.phonetic, val.replace(/;/g,' ')].filter(Boolean).join(' ').trim();
@@ -708,7 +715,7 @@ function parseVCards(text){
   return out;
 }
 function contactsFromText(text){
-  const v = parseVCards(text); if(v.length) return v;
+  const v = parseVCards(text); if(v.length || /BEGIN:VCARD/i.test(text||'')) return v;
   const t = String(text||'').trim(); if(!t) return [];
   const ph = (t.match(/(\+?90[\s-]?)?0?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}/)||[''])[0];
   const name = t.split('\n').map(x=>x.trim()).find(x=>x && !/\d{3}/.test(x)) || '';
@@ -731,16 +738,18 @@ function guessContact(c){
   const N = ' '+norm(all)+' ';
   const g = {branch_id:'', weekday:0, time:'', level:'', class_id:'', instructor_id:'', start_date:''};
   g.isLead = / ADAY /.test(' '+norm(full)+' ');
-  for(const b of D.branches){ const bn = norm(b.name); if(bn && N.includes(' '+bn+' ')) { g.branch_id = b.id; break; } }
-  if(!g.branch_id) for(const b of D.branches){ const bn = norm(b.name).slice(0,4); if(bn.length>=4 && N.includes(' '+bn)){ g.branch_id = b.id; break; } }
+  const NK = ' '+norm([full, c.phonetic, c.org].filter(Boolean).join(' '))+' ';   // şube/saat sadece ad, fonetik ad ve iş bilgisinden
+  for(const b of D.branches){ const bn = norm(b.name); if(bn && NK.includes(' '+bn+' ')) { g.branch_id = b.id; break; } }
+  if(!g.branch_id) for(const b of D.branches){ const bn = norm(b.name); if(bn.length>=5 && NK.includes(' '+bn.slice(0,5))){ g.branch_id = b.id; break; } }
+  if(!g.branch_id) for(const b of D.branches){ const bn = norm(b.name); if(bn && N.includes(' '+bn+' ')) { g.branch_id = b.id; break; } }
   for(const [d,ws] of DAY_WORDS){ if(ws.some(w=>N.includes(' '+w+' '))){ g.weekday = d; break; } }
-  const tm = [c.phonetic, full, c.note, c.org].filter(Boolean).join(' ').match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
+  const tm = [c.phonetic, full, c.org].filter(Boolean).join(' ').match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/) || (c.note||'').match(/\b(1[0-9]|20)[:.](00|30)\b(?!\s*(ARALIK|OCAK|SUBAT|MART|NISAN|MAYIS|HAZIRAN|TEMMUZ|AGUSTOS|EYLUL|EKIM|KASIM))/i);
   if(tm) g.time = pad(+tm[1])+':'+tm[2];
   if(/ TEMEL /.test(N)) g.level='temel'; else if(/ ORTA /.test(N)) g.level='orta'; else if(/ ILERI /.test(N)) g.level='ileri';
   if(c.related){ const R = ' '+norm(c.related)+' '; const ins = D.users.filter(u=>u.role==='instructor'); const hit = ins.find(u=>{ const f = norm(u.name).split(' ')[0]; return f.length>=3 && R.includes(' '+f+' '); }); if(hit) g.instructor_id = hit.id; }
   g.start_date = guessDate(N);
   let cs = D.classes.filter(x=>x.active);
-  if(g.branch_id) cs = cs.filter(x=>x.branch_id===g.branch_id);
+  if(g.branch_id) cs = cs.filter(x=>x.branch_id===g.branch_id); else cs = [];   // şube bilinmiyorsa başka şubeden sınıf seçme
   if(g.weekday) cs = cs.filter(x=>x.weekday===g.weekday);
   if(g.time) cs = cs.filter(x=>x.time===g.time);
   if(g.instructor_id && cs.some(x=>x.instructor_id===g.instructor_id)) cs = cs.filter(x=>x.instructor_id===g.instructor_id);
@@ -748,7 +757,8 @@ function guessContact(c){
   if((g.weekday || g.time) && cs.length===1){ g.class_id = cs[0].id; g.branch_id = cs[0].branch_id; }
   else if((g.weekday && g.time) && cs.length){ g.class_id = cs[0].id; g.branch_id = cs[0].branch_id; }
   g.name = person || full;
-  g.phone = (c.phones[0]||'').replace(/^\+?90/,'0'); if(g.phone && g.phone[0]!=='0' && g.phone.length===10) g.phone = '0'+g.phone;
+  if(ci<0){ const drop = new Set([...D.branches.map(b=>norm(b.name)), 'DIKIS','ADAY','OGRENCI']); const ws = full.split(/\s+/); while(ws.length>1 && drop.has(norm(ws[ws.length-1]))) ws.pop(); g.name = ws.join(' '); }
+  g.phone = (c.phones[0]||'').replace(/^(\+|00)?90(?=5)/,'0'); if(g.phone && g.phone[0]!=='0' && g.phone.length===10) g.phone = '0'+g.phone;
   g.note = [c.note, c.related ? 'Eğitmen (rehber): '+c.related : '', 'Rehberdeki kayıt: '+[full, c.phonetic, c.org].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
   return g;
 }
@@ -760,11 +770,11 @@ function applyContactTo(kind, c){
     if(g.class_id){ d.class_id = g.class_id; d.start_date=''; const cl = db.get('classes',g.class_id); d.package = cl.level==='temel'?'temel':(d.package==='temel'?'3ay':d.package); d.price = null; }
     else if(g.level){ d.package = g.level==='temel'?'temel':'3ay'; d.price = null; }
     if(g.start_date){ const cl = db.get('classes',d.class_id); d.start_date = (!cl || wday(g.start_date)===cl.weekday) ? g.start_date : ''; d.from = g.start_date; }
-    if(g.note) d.notes = [d.notes, g.note].filter(Boolean).join('\n');
+    if(g.note){ const prev = ui.draft.contactNote; let n = d.notes||''; if(prev && n.includes(prev)) n = n.replace(prev,'').trim(); d.notes = [n, g.note].filter(Boolean).join('\n'); ui.draft.contactNote = g.note; }
   } else {
     const l = ui.draft.lead ||= {status:'yeni',interest:'temel',call_on:today()}; l.name = g.name || l.name; l.phone = g.phone || l.phone;
     if(g.branch_id) l.branch_id = g.branch_id; if(g.level) l.interest = g.level; l.source = l.source || 'rehber';
-    if(g.note) l.notes = [l.notes, g.note].filter(Boolean).join('\n');
+    if(g.note){ const prev = ui.draft.contactNote; let n = l.notes||''; if(prev && n.includes(prev)) n = n.replace(prev,'').trim(); l.notes = [n, g.note].filter(Boolean).join('\n'); ui.draft.contactNote = g.note; }
   }
   const found = [g.branch_id && brName(g.branch_id), g.class_id ? (()=>{ const cl = db.get('classes',g.class_id); return GUN[cl.weekday]+' '+cl.time+' · '+usName(cl.instructor_id); })() : [g.weekday&&GUN[g.weekday], g.time].filter(Boolean).join(' '), g.level && LEVEL[g.level], g.start_date && 'başlangıç '+fdate(g.start_date)].filter(Boolean).join(', ');
   ui.draft.contactMsg = (found ? `Rehberden alındı: ${found}.` : 'Rehberden alındı.') + (kind==='reg' && !g.class_id ? ' Sınıf bulunamadı, lütfen seçin.' : ' Kontrol edip kaydedin.');
@@ -795,11 +805,13 @@ function sheetShared(list){
 async function readShareInbox(){
   if(!/[?&]share=1/.test(location.search) || !('caches' in window)) return null;
   try{
-    const c = await caches.open('boutich-share'); const r = await c.match('./share-inbox'); if(!r) return null;
-    const data = await r.json(); await c.delete('./share-inbox');
     history.replaceState(null,'',location.pathname+location.hash);
-    const texts = [data.text, data.title, ...(data.files||[])].filter(Boolean).join('\n');
-    return contactsFromText(texts);
+    const c = await caches.open('boutich-share'); const r = await c.match('./share-inbox');
+    if(!r){ toast('Paylaşılan kişi bulunamadı, tekrar paylaşın'); return null; }
+    let data = await r.json(); await c.delete('./share-inbox');
+    const list = Array.isArray(data) ? data : [data]; const out = [];
+    for(const d of list){ const files = (d.files||[]).filter(Boolean); if(files.length) files.forEach(f=>out.push(...contactsFromText(f))); else out.push(...contactsFromText([d.text, d.title].filter(Boolean).join('\n'))); }
+    return out;
   }catch(e){ console.error(e); return null; }
 }
 
@@ -809,7 +821,7 @@ function vOgrenciler(){
   const S = D.students.filter(s=>!q || norm(s.name+' '+s.phone).includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'tr'));
   return `
   <div class="row between"><h1>Öğrenciler</h1><button class="btn pri" data-act="newreg">+ Yeni kayıt</button></div>
-  <input id="stu-q" type="search" placeholder="İsim veya telefon ara" value="${esc(ui.stuQ)}" data-input="stuq">
+  <input id="stu-q" type="search" aria-label="Öğrenci ara" placeholder="İsim veya telefon ara" value="${esc(ui.stuQ)}" data-input="stuq">
   <section class="card">${S.length?`<div class="list">${S.map(studentRow).join('')}</div>`:`<div class="empty">Öğrenci bulunamadı.</div>`}</section>`;
 }
 function studentRow(s){
@@ -880,9 +892,12 @@ function sheetRegister(opts={}){
         <label class="f">Paket<select id="reg-pkg" name="package" data-change="regf">${Object.entries(PKG).map(([k,v])=>`<option value="${k}" ${d.package===k?'selected':''}>${v.ad}</option>`).join('')}</select></label>
         <label class="f">Ücret (TL)<input id="reg-price" name="price" type="number" inputmode="numeric" value="${price}" data-change="regf"></label>
         <label class="f">Sınıf<select id="reg-class" name="class_id" required data-change="regf"><option value="">Seçin</option>${classes.map(c=>{ const n = classLoad(c.id, refDate); return `<option value="${c.id}" ${d.class_id===c.id?'selected':''} ${n>=maxCap() && d.class_id!==c.id?'disabled':''}>${GUN[c.weekday]} ${c.time} · ${LEVEL[c.level]} · ${esc(usName(c.instructor_id))} (${n}/${c.capacity}${n>=c.capacity?' dolu':''})</option>`; }).join('')}</select></label>
-        <label class="f">İlk ders tarihi<input id="reg-start" name="start_date" type="date" value="${esc(d.start_date||nextDate)}"></label>
+        <label class="f">İlk ders tarihi<input id="reg-start" name="start_date" type="date" data-change="regf" value="${esc(d.start_date||nextDate)}"></label>
       </div>
-      ${cls && classLoad(cls.id, refDate)>=cls.capacity ? `<div class="hint" style="background:var(--warn-soft)">Bu sınıfın kontenjanı (${cls.capacity}) o hafta dolu. Kaydederseniz ${classLoad(cls.id, refDate)+1}. öğrenci olarak eklenir. En fazla ${maxCap()} kişi alınabilir.</div>` : ''}
+      ${(()=>{ if(!cls) return ''; const already = d.studentId && X.curKur[d.studentId]?.class_id===cls.id; if(already) return ''; const pk = peakLoad(cls.id, refDate, P.kur*DERS_PER_KUR);
+        if(pk.n>=maxCap()) return `<div class="hint" style="background:var(--bad-soft);color:var(--bad)">Bu sınıf ${fdate(pk.week)} haftasında dolu (${pk.n} kişi). Başka sınıf ya da tarih seçin.</div>`;
+        if(pk.n>=cls.capacity) return `<div class="hint" style="background:var(--warn-soft)">Bu sınıfın kontenjanı (${cls.capacity}) ${fdate(pk.week)} haftasında dolu. Kaydederseniz ${pk.n+1}. öğrenci olarak eklenir. En fazla ${maxCap()} kişi alınabilir.</div>`;
+        return ''; })()}
       ${refDate > addDays(today(),6) ? `<div class="small" style="color:var(--accent)">Erken rezervasyon: ilk dersi ${fdateL(refDate)}.</div>` : ''}
       <div class="small muted">${P.kur} kur × ${DERS_PER_KUR} ders. Her kur 4 hafta.</div>
       <div class="card stack"><h3>Ödeme alındıysa (kapora veya tamamı)</h3>
@@ -892,7 +907,7 @@ function sheetRegister(opts={}){
         </div>
       </div>
       ${d.studentId?'':`<label class="f">Notlar<textarea id="reg-notes" name="notes">${esc(d.notes)}</textarea></label>`}
-      <div class="row"><button class="btn pri" type="submit">Kaydı tamamla</button></div>
+      <div class="row"><button class="btn pri" type="submit" ${cls && !(d.studentId && X.curKur[d.studentId]?.class_id===cls.id) && peakLoad(cls.id, refDate, P.kur*DERS_PER_KUR).n>=maxCap() ? 'disabled' : ''}>Kaydı tamamla</button></div>
     </form>`;
   };
 }
@@ -979,7 +994,7 @@ function sessionCard(c, date){
   return `<section class="card ${open?'stitch':''}">
     <div class="row between tap" data-act="openclass" data-id="${c.id}" style="cursor:pointer" role="button" aria-expanded="${open}">
       <div class="row"><span class="slot">${c.time}</span><div><div class="title">${esc(brName(c.branch_id))} · ${LEVEL[c.level]}</div><div class="small muted">${isAdmin()?esc(usName(c.instructor_id))+' · ':''}${R.length} öğrenci</div></div></div>
-      <div class="row" style="gap:6px">${marked===R.length && R.length ? pill('Yoklama tamam','ok') : pill(`${marked}/${R.length} işaretli`, marked?'acc':'warn')}<span aria-hidden="true" style="font-size:1.1rem;color:var(--muted);transform:rotate(${open?90:0}deg);display:inline-block">›</span></div>
+      <div class="row" style="gap:6px">${!R.length ? pill('Öğrenci yok') : marked===R.length ? pill('Yoklama tamam','ok') : pill(`${marked}/${R.length} işaretli`, marked?'acc':'warn')}<span aria-hidden="true" style="font-size:1.1rem;color:var(--muted);transform:rotate(${open?90:0}deg);display:inline-block">›</span></div>
     </div>
     ${open ? `<div class="list" style="margin-top:6px">${R.map(r=>rosterRow(r,c,date)).join('') || '<div class="empty">Bu sınıfta öğrenci yok.</div>'}</div>
 ` : ''}
@@ -994,7 +1009,7 @@ function rosterRow(r, c, date){
   if(r.guest){
     const kindTxt = a.kind==='ek' ? 'Hızlandırılmış' : 'Telafi';
     const came = !a.planned && (st==='telafi'||st==='ek'), miss = !a.planned && st==='yok';
-    const from = a.kind==='telafi' ? D.attendance.find(x=>x.link_id===a.id && isMoved(x)) : null;
+    const from = a.kind==='telafi' ? D.attendance.find(x=>x.link_id===a.id) : null;
     return `<div class="item" style="flex-wrap:wrap">${head(pill(kindTxt,'thr'))}
       <div class="row" style="gap:6px"><div class="seg" role="group" aria-label="Yoklama">${opt('gvar','Geldi',came)}${opt('gyok','Gelmedi',miss)}</div>
       ${miss && a.kind==='telafi' && !a.link_id ? `<button class="btn sm" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi" data-from="${a.id}">Tekrar telafi</button>`:''}
@@ -1015,11 +1030,16 @@ function rosterRow(r, c, date){
       ${t.planned ? `<button class="btn sm ghost danger" data-act="unplan" data-id="${t.id}" data-orig="${a.id}">Telafiyi iptal et</button>`:''}
     </div>`;
   }
-  const planned = D.attendance.filter(x=>x.kur_id===r.k.id && x.planned).length;
-  const canEk = ki.lessons + planned + (st && COUNTED.includes(st) ? 0 : 1) < DERS_PER_KUR;   // bugünkü dersi de hesaba kat
+  const canEk = lessonsLeft(r.k, c.id, date) > 0;
   return `<div class="item" style="flex-wrap:wrap">${head()}
     <div class="seg seg4" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button><button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" ${canEk?'':'disabled title="Bu kurda ders hakkı kalmadı"'} style="${canEk?'':'opacity:.45;cursor:not-allowed'}">Hızlandırılmış</button></div>
   </div>`;
+}
+function lessonsLeft(k, classId, date){
+  const ki = X.kur[k.id]; const planned = D.attendance.filter(x=>x.kur_id===k.id && x.planned).length;
+  const row = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date);
+  const reserve = (!row && date >= today() && k.class_id===classId) ? 1 : 0;   // bugünkü ders henüz işaretlenmediyse ona yer ayır
+  return DERS_PER_KUR - (ki?.lessons||0) - planned - reserve;
 }
 function planOptions(k, fromClassId, fromDate, kind){
   // eğitmenin diğer sınıflarında uygun dersler
@@ -1027,7 +1047,7 @@ function planOptions(k, fromClassId, fromDate, kind){
   const T = today();
   let start, end;
   if(kind==='ek'){ start = T > fromDate ? T : fromDate; end = addDays(start,27); }
-  else { start = T; end = addDays(T,7); }
+  else { start = T; end = addDays(fromDate > T ? fromDate : T, 7); }
   // kur dönemi: 4 haftalık süre; dersleri hâlâ bitmediyse öğrenci devam ettiği için en az 1 hafta ileri açık
   const kurEnd = ki?.endDate ? (ki.lessons < DERS_PER_KUR ? [ki.endDate, addDays(start,7)].sort().pop() : ki.endDate) : addDays(start,7);
   if(kurEnd < end) end = kurEnd;
@@ -1050,13 +1070,13 @@ function sheetPlan(kurId, fromClassId, fromDate, kind, fromAttId){
     const title = kind==='ek' ? 'Hızlandırılmış ders ekle' : 'Telafi planla';
     return `<div class="sheet-h"><h2>${title}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="hint">${kind==='ek'
-      ? `<b>${esc(s.name)}</b> kur dönemi içinde eğitmenin diğer sınıflarında hızlandırılmış ders alabilir. Aynı güne birden fazla ders seçilebilir. Seçtikçe eklenir, bitince pencereyi kapatın. Kalan ders hakkı: <b>${Math.max(0, DERS_PER_KUR - X.kur[k.id].lessons - D.attendance.filter(x=>x.kur_id===k.id && x.planned).length - 1)}</b>`
+      ? `<b>${esc(s.name)}</b> kur dönemi içinde eğitmenin diğer sınıflarında hızlandırılmış ders alabilir. Aynı güne birden fazla ders seçilebilir. Seçtikçe eklenir, bitince pencereyi kapatın. Kalan ders hakkı: <b>${Math.max(0, lessonsLeft(k, fromClassId, fromDate))}</b>`
       : `<b>${esc(s.name)}</b>, ${fdate(fromDate)} tarihli dersi kaçırıyor. Aşağıdan telafi dersini seçin. Bu ders "Gelmedi" sayılmaz.`}</div>
     <div class="small muted">${fdate(start)} – ${fdate(end)} arası, ${esc(usName(db.get('classes',fromClassId)?.instructor_id))} sınıfları${end===X.kur[k.id]?.endDate?' (kur dönemi '+fdate(end)+' bitiyor)':''}${(X.kur[k.id]?.endDate||'9') < fromDate ? ' · kurun 4 haftası doldu ama dersleri bitmediği için devam ediyor':''}</div>
     <div class="card"><div class="list">${out.length ? out.map(o=>`<div class="item" style="flex-wrap:wrap">
       <div class="grow" style="min-width:150px"><div class="title">${GUN[o.c.weekday]} ${fdate(o.d)} · ${o.c.time}</div><div class="small muted">${esc(brName(o.c.branch_id))} · ${LEVEL[o.c.level]}</div></div>
       <span class="pill ${o.full?'bad':o.warn?'warn':'ok'}">${o.n}/${o.c.capacity}${o.full?' dolu':o.warn?' · 6. kişi':''}</span>
-      <button class="btn sm ${o.full?'':'pri'}" ${kind==='ek' && X.kur[k.id].lessons + D.attendance.filter(x=>x.kur_id===k.id && x.planned).length + 1 >= DERS_PER_KUR ? 'disabled' : ''} data-act="doplan" data-k="${kurId}" data-c="${o.c.id}" data-d="${o.d}" data-v="${kind}" data-fc="${fromClassId}" data-fd="${fromDate}" data-from="${fromAttId||''}" ${o.full?'disabled':''}>Seç</button>
+      <button class="btn sm ${o.full?'':'pri'}" ${kind==='ek' && lessonsLeft(k, fromClassId, fromDate) <= 0 ? 'disabled' : ''} data-act="doplan" data-k="${kurId}" data-c="${o.c.id}" data-d="${o.d}" data-v="${kind}" data-fc="${fromClassId}" data-fd="${fromDate}" data-from="${fromAttId||''}" ${o.full?'disabled':''}>Seç</button>
     </div>`).join('') : `<div class="empty">Bu aralıkta eğitmenin uygun başka dersi yok.</div>`}</div></div>
     ${kind==='telafi' && !fromAttId ? `<button class="btn" data-act="planlater" data-k="${kurId}" data-c="${fromClassId}" data-d="${fromDate}">Haber verdi, günü sonra seçeceğim</button>`:''}`;
   };
@@ -1097,17 +1117,22 @@ function sheetGuest(classId){
 }
 async function mark(kurId, classId, v){
   const k = db.get('kurs',kurId); const date = ui.day;
+  if(date > today()){ toast('İleri bir tarihe yoklama girilemez'); return; }
   if(v==='gvar' || v==='gyok'){
     const g = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date && a.kind);
     if(!g) return;
     const want = v==='gvar' ? (g.kind==='ek'?'ek':'telafi') : 'yok';
-    if(!g.planned && g.status===want) await db.upd('attendance',g.id,{status:g.kind==='ek'?'ek':'telafi',planned:true,by:ME.id});   // geri al
-    else await db.upd('attendance',g.id,{status:want,planned:false,by:ME.id});
+    if(!g.planned && g.status===want) return;
+    if(v==='gvar' && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi zaten tamamlandı. Bu dersi iptal edin.'); return; }
+    if(v==='gvar' && g.link_id){ const re = db.get('attendance', g.link_id); if(re && !re.planned){ toast('Tekrar telafi dersi işaretlenmiş, önce onu düzeltin'); return; } if(re) await db.del('attendance', re.id); await db.upd('attendance', g.id, {status:want, planned:false, link_id:null, by:ME.id}); return; }
+    await db.upd('attendance',g.id,{status:want,planned:false,by:ME.id});
     return;
   }
   const ex = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date);
   if(ex && isMoved(ex)){ const t = db.get('attendance',ex.link_id); if(t && !t.planned){ toast('Telafi dersi işaretlenmiş, önce onu geri alın'); return; } if(t) await db.del('attendance',t.id); await db.upd('attendance',ex.id,{status:v,kind:null,link_id:null,by:ME.id}); return; }
-  if(ex){ if(ex.status===v) await db.del('attendance',ex.id); else await db.upd('attendance',ex.id,{status:v,by:ME.id}); }
+  if(ex && ex.status===v) return;
+  if(COUNTED.includes(v) && (!ex || !COUNTED.includes(ex.status)) && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi tamamlandı'); return; }
+  if(ex){ await db.upd('attendance',ex.id,{status:v,by:ME.id}); }
   else await db.ins('attendance',{kur_id:kurId,student_id:k.student_id,class_id:classId,date,status:v,by:ME.id});
 }
 
@@ -1210,13 +1235,13 @@ function vBanka(){
 }
 function bankRow(t){
   const head = `<div class="grow"><div class="title">${esc(t.sender)}</div><div class="small muted">${fdate(t.date)} · ${esc(t.bank)}${t.description?' · '+esc(t.description):''}</div></div><span class="money">${tl(t.amount)}</span>`;
-  if(t.status==='eslesti') return `<div class="item">${head}${pill(stName(t.student_id),'ok')}</div>`;
+  if(t.status==='eslesti') return `<div class="item" style="flex-wrap:wrap">${head}<div class="row" style="gap:6px">${pill(stName(t.student_id),'ok')}<button class="btn sm ghost danger" data-act="txunmatch" data-id="${t.id}">Eşleşmeyi kaldır</button></div></div>`;
   if(t.status==='ilgisiz') return `<div class="item">${head}<button class="btn sm ghost" data-act="txundo" data-id="${t.id}">Geri al</button></div>`;
   const cands = bankCandidates(t);
   return `<div class="item" style="flex-wrap:wrap">${head}
     <div style="flex-basis:100%" class="row">
       ${cands.length?cands.map(c=>`<button class="btn sm" data-act="txmatch" data-id="${t.id}" data-s="${c.s.id}">${esc(c.s.name)}${c.bal>0?' · borç '+tl(c.bal):''}</button>`).join(''):'<span class="small muted">İsimden öğrenci bulunamadı.</span>'}
-      <select id="tx-${t.id}" data-change="txpick" data-id="${t.id}" style="width:auto;max-width:100%"><option value="">Başka öğrenci seç…</option>${D.students.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+      <select id="tx-${t.id}" aria-label="Havaleyi başka öğrenciye eşleştir" data-change="txpick" data-id="${t.id}" style="width:auto;max-width:100%"><option value="">Başka öğrenci seç…</option>${D.students.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
       <button class="btn sm ghost" data-act="txignore" data-id="${t.id}">Eğitimle ilgisi yok</button>
     </div></div>`;
 }
@@ -1244,11 +1269,19 @@ async function addBankTxs(list){
 
 /* ---------- HAKEDİŞ ---------- */
 const nextMonth = (m,n=1) => { const [y,mm] = m.split('-').map(Number); const d = new Date(y, mm-1+n, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; };
+function kurIns(ki){
+  // kuru kim bitirdi: 4. dersin yoklamasını giren eğitmen; yoksa o dersin sınıfının eğitmeni
+  const att = (X.attByKur[ki.k.id]||[]).filter(cnt); const last = att[DERS_PER_KUR-1] || att[att.length-1];
+  const by = last && db.get('users', last.by); if(by && by.role==='instructor') return by.id;
+  return db.get('classes', (last||{}).class_id || ki.k.class_id)?.instructor_id;
+}
+function dueOf(u, m){ const ps = D.payouts.filter(p=>p.instructor_id===u.id && p.month===m && p.due!=null && p.due!==''); return ps.length ? +ps[ps.length-1].due : hakedisFor(u,m).total; }
 function hakedisFor(u, m){
-  const done = Object.values(X.kur).filter(k=>k.complete && month(k.completeDate)===m && db.get('classes',k.k.class_id)?.instructor_id===u.id).sort((a,b)=>a.completeDate.localeCompare(b.completeDate));
+  if(m < (u.start_month||'0000')) return {lines:[], fixed:0, fixedTxt:'', total:0};
+  const done = Object.values(X.kur).filter(k=>k.complete && month(k.completeDate)===m && kurIns(k)===u.id).sort((a,b)=>a.completeDate.localeCompare(b.completeDate));
   const lines = done.map(k=>({k, base: u.pay_type==='per_student' ? +u.fee_per_student||0 : 0, bonus: BONUS(k.k.seq)}));
   let fixed = 0, fixedTxt = '';
-  if(m >= (u.start_month||'0000')){
+  if(m >= (u.start_month||'0000') && m <= month(today())){
     const myCls = new Set(D.classes.filter(c=>c.instructor_id===u.id).map(c=>c.id));
     const days = [...new Set(D.attendance.filter(a=>myCls.has(a.class_id) && month(a.date)===m).map(a=>a.date))];
     if(u.pay_type==='monthly'){ fixed = +u.monthly_fee||0; fixedTxt = 'Aylık sabit ücret'; }
@@ -1260,7 +1293,7 @@ function hakedisFor(u, m){
 }
 function carryFor(u, m){
   let earned = 0; let mm = u.start_month || m;
-  for(let i=0; mm < m && i<120; i++){ earned += hakedisFor(u,mm).total; mm = nextMonth(mm); }
+  for(let i=0; mm < m && i<120; i++){ earned += dueOf(u,mm); mm = nextMonth(mm); }
   const paid = sum(D.payouts.filter(p=>p.instructor_id===u.id && p.month < m), p=>+p.amount);
   return earned - paid;
 }
@@ -1270,7 +1303,7 @@ function vHakedis(){
   const open = Object.values(X.kur).filter(k=>!k.complete && k.k.status!=='iptal' && k.lessons>=DERS_PER_KUR);
   let grand = 0, grandLeft = 0;
   const cards = ins.map(u=>{
-    const h = hakedisFor(u,m); const carry = carryFor(u,m);
+    const h = hakedisFor(u,m); const carry = carryFor(u,m); const frozen = dueOf(u,m); if(frozen !== h.total){ h.calc = h.total; h.total = frozen; }
     const pays = D.payouts.filter(p=>p.instructor_id===u.id && p.month===m);
     const paid = sum(pays,p=>+p.amount); const due = h.total + carry; const left = due - paid;
     grand += h.total; grandLeft += Math.max(0,left);
@@ -1282,7 +1315,7 @@ function vHakedis(){
       ${h.lines.map(l=>`<tr><td>${esc(stName(l.k.k.student_id))}</td><td>${l.k.k.seq}.</td><td>${fdate(l.k.completeDate)}</td><td class="r num">${l.base?tl(l.base):'-'}</td><td class="r num">${l.bonus?'+'+tl(l.bonus):'-'}</td></tr>`).join('')}
       </tbody></table></div>`:'<div class="empty">Bu ay tamamlanan kur yok.</div>'}
       <div class="list" style="margin-top:6px">
-        <div class="item"><span class="grow">Bu ayın hakedişi</span><span class="money">${tl(h.total)}</span></div>
+        <div class="item"><span class="grow">Bu ayın hakedişi${h.calc!=null?`<div class="small muted">Ödeme anındaki tutar. Ayarlar ya da sınıflar sonradan değiştiği için bugün ${tl(h.calc)} hesaplanıyor, kapanmış ay değiştirilmedi.</div>`:''}</span><span class="money">${tl(h.total)}</span></div>
         ${carry?`<div class="item"><span class="grow">${carry>0?'Önceki aylardan kalan borç':'Önceki aylarda fazla ödenen'}</span><span class="money" style="color:${carry>0?'var(--bad)':'var(--ok)'}">${carry>0?'+':'−'}${tl(Math.abs(carry))}</span></div>`:''}
         ${pays.map(p=>`<div class="item"><span class="grow small muted">Ödeme · ${fdate(p.date)}${p.note?' · '+esc(p.note):''}</span><span class="money">−${tl(p.amount)}</span></div>`).join('')}
         <div class="item"><b class="grow">${left>=0?'Ödenecek':'Fazla ödendi (gelecek aydan düşülür)'}</b><span class="slot" style="font-size:1.2rem">${tl(Math.abs(left))}</span></div>
@@ -1299,7 +1332,7 @@ function vHakedis(){
   <div class="card list"><div class="item"><b class="grow">Bu ayın toplam hakedişi</b><span class="money">${tl(grand)}</span></div><div class="item"><b class="grow">Ödenmesi kalan</b><span class="slot" style="font-size:1.2rem">${tl(grandLeft)}</span></div></div>`;
 }
 function sheetPayout(uid){
-  return () => { const u = db.get('users',uid); const m = ui.hkMonth; const h = hakedisFor(u,m); const left = h.total + carryFor(u,m) - sum(D.payouts.filter(p=>p.instructor_id===uid && p.month===m),p=>+p.amount);
+  return () => { const u = db.get('users',uid); const m = ui.hkMonth; const left = dueOf(u,m) + carryFor(u,m) - sum(D.payouts.filter(p=>p.instructor_id===uid && p.month===m),p=>+p.amount);
   return `<div class="sheet-h"><h2>Hakediş ödemesi</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
   <form class="stack" data-form="payout" data-id="${uid}">
     <div class="small muted">${esc(u.name)} · ${monthName(m)} · kalan ${tl(Math.max(0,left))}</div>
@@ -1361,7 +1394,7 @@ function colChart(series, fmt){
   const many = series.length > 14, dense = series.length > 7, every = dense ? Math.ceil(series.length/6) : 1;
   return `<div class="scroll"><div style="display:flex;align-items:flex-end;gap:${many?3:6}px;height:140px;padding:18px 12px 0;min-width:${many?series.length*16:0}px">${series.map((x,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%;justify-content:flex-end">
     <span class="small num" style="white-space:nowrap;${dense?'font-size:.66rem':''}">${!many || x.value ? fmt(x.value) : ''}</span>
-    <div title="${esc(x.label)}: ${fmt(x.value)}" style="width:100%;max-width:38px;height:${Math.round(x.value/max*85)}%;min-height:2px;border-radius:4px 4px 0 0;background:${i===series.length-1?'var(--accent)':'var(--accent-soft)'};${i===series.length-1?'':'border:1px solid var(--accent)'}"></div>
+    <div title="${esc(x.label)}: ${fmt(x.value)}" style="width:100%;max-width:38px;height:${Math.round(x.value/max*85)}%;min-height:2px;border-radius:4px 4px 0 0;background:var(--accent);opacity:${i===series.length-1?1:.45}"></div>
     <span class="small muted" style="white-space:nowrap;${dense?'font-size:.68rem':''}">${(series.length-1-i)%every===0 ? esc(x.label) : '&nbsp;'}</span></div>`).join('')}</div></div>`;
 }
 const GRAN = {gun:'Günlük', hafta:'Haftalık', ay:'Aylık'};
@@ -1377,7 +1410,7 @@ function rpRange(){
     yil:     [T.slice(0,4)+'-01-01', T, 'ay'],
   };
   if(r.preset!=='ozel'){ const p = P[r.preset]; r.from = p[0]; r.to = p[1]; if(!r.granSet) r.gran = p[2]; }
-  if(!r.from) r.from = addDays(T,-29); if(!r.to) r.to = T; if(r.from > r.to) [r.from, r.to] = [r.to, r.from];
+  if(!r.from) r.from = addDays(T,-29); if(!r.to) r.to = T; if(r.from > r.to) [r.from, r.to] = [r.to, r.from]; if(r.to > T) r.to = T; if(r.from > T) r.from = T;
   return r;
 }
 const daysBetween = (a,b) => Math.round((parse(b)-parse(a))/864e5);
@@ -1399,11 +1432,11 @@ function vRaporlar(){
   const regsIn = (a,b) => activeRegs.filter(r=>inR(r.created_at,a,b));
   const payIn = (a,b) => D.payments.filter(p=>inR(p.date,a,b));
   const doneIn = (a,b) => Object.values(X.kur).filter(ki=>ki.complete && inR(ki.completeDate,a,b));
-  const attRate = list => { const b = list.filter(a=>ATT_BASE.includes(a.status) && !a.planned && !isMoved(a)); return pct(b.filter(a=>a.status==='var'||a.status==='telafi').length, b.length); };
+  const attRate = list => { const b = list.filter(a=>ATT_BASE.includes(a.status) && !a.planned && !isMoved(a) && a.kind!=='ek'); return pct(b.filter(a=>a.status==='var'||a.status==='telafi').length, b.length); };
   const attIn = (a,b) => D.attendance.filter(x=>inR(x.date,a,b));
   const leadsIn = (a,b) => D.leads.filter(l=>inR(l.created_at,a,b));
-  const series = (items, dateOf, val=()=>1) => { const m = Object.fromEntries(keys.map(k=>[k,0])); for(const it of items){ const k = key(dateOf(it)); if(k in m) m[k] += val(it); } return keys.map(k=>({label:bucketLabel(k,G), value:m[k]})); };
-  const seriesDistinct = (items, dateOf, idOf) => { const m = Object.fromEntries(keys.map(k=>[k,new Set()])); for(const it of items){ const k = key(dateOf(it)); if(k in m) m[k].add(idOf(it)); } return keys.map(k=>({label:bucketLabel(k,G), value:m[k].size})); };
+  const series = (items, dateOf, val=()=>1) => { const m = Object.fromEntries(keys.map(k=>[k,0])); for(const it of items){ const k = key(dateOf(it)); if(k in m) m[k] += val(it); } return keys.map((k,i)=>({label:bucketLabel(i===0 && G==='hafta' && k<F ? F : k, G), value:m[k]})); };
+  const seriesDistinct = (items, dateOf, idOf) => { const m = Object.fromEntries(keys.map(k=>[k,new Set()])); for(const it of items){ const k = key(dateOf(it)); if(k in m) m[k].add(idOf(it)); } return keys.map((k,i)=>({label:bucketLabel(i===0 && G==='hafta' && k<F ? F : k, G), value:m[k].size})); };
 
   const curStudents = Object.keys(X.curKur).filter(s=>X.curKur[s] && X.curKur[s].start_date <= addDays(T,6));
   const ws = monday(T);
@@ -1442,7 +1475,7 @@ function vRaporlar(){
   const pkgMix = Object.keys(PKG).map(k=>[PKG[k].ad||k, regsIn(F,TO).filter(r=>r.package===k).length]).filter(x=>x[1]);
   const fmtK = v => v>=1000 ? (Math.round(v/100)/10).toLocaleString('tr-TR')+'b' : String(v);
   const PRE = [['hafta','Bu hafta'],['ay','Bu ay'],['30gun','Son 30 gün'],['3ay','Son 3 ay'],['6ay','Son 6 ay'],['yil','Bu yıl'],['ozel','Tarih seç']];
-  const rangeTxt = `${fdate(F)} – ${fdate(TO)}${F.slice(0,4)!==TO.slice(0,4)||F.slice(0,4)!==T.slice(0,4)?' '+TO.slice(0,4):''}`;
+  const rangeTxt = F.slice(0,4)!==TO.slice(0,4) ? `${fdate(F)} ${F.slice(0,4)} – ${fdate(TO)} ${TO.slice(0,4)}` : `${fdate(F)} – ${fdate(TO)}${F.slice(0,4)!==T.slice(0,4)?' '+TO.slice(0,4):''}`;
   const tooMany = G==='gun' && len > 92;
 
   return `
@@ -1457,7 +1490,7 @@ function vRaporlar(){
   <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
     ${kpi('Yeni kayıt', nR, delta(nR,nRp)+' '+prevTxt)}
     ${kpi('Gelir', tl(inc), delta(inc,incP)+' '+prevTxt)}
-    ${kpi('Derse katılım', pctTxt(att), attP!==null&&att!==null?`<span class="small" style="color:${att>=attP?'var(--ok)':'var(--bad)'}">${att>=attP?'▲':'▼'} ${Math.abs(att-attP)} puan</span> ${prevTxt}`:'<span class="small muted">telafiler dahil</span>')}
+    ${kpi('Derse katılım', pctTxt(att), attP!==null&&att!==null?(att===attP?`<span class="small muted">aynı</span> ${prevTxt}`:`<span class="small" style="color:${att>attP?'var(--ok)':'var(--bad)'}">${att>attP?'▲':'▼'} ${Math.abs(att-attP)} puan</span> ${prevTxt}`):'<span class="small muted">telafiler dahil</span>')}
     ${kpi('Sonraki kura devam', pctTxt(contAll.rate), `<span class="small muted">bu dönemde biten ${contAll.n} kurdan</span>`)}
     ${kpi('Şu an aktif öğrenci', curStudents.length, `<span class="small muted">${activeClasses.length} aktif sınıf</span>`)}
     ${kpi('Doluluk (bu hafta)', pctTxt(pct(occAll,capAll)), `<span class="small muted">${occAll} / ${capAll} koltuk</span>`)}
@@ -1557,8 +1590,8 @@ function vEkip(){
   return `
   <div class="row between"><h1>Ekip</h1><div class="row"><button class="btn" data-act="newstaff">+ Kayıt takip / yönetici</button><button class="btn pri" data-act="newuser">+ Eğitmen ekle</button></div></div>
   <div class="hint"><b>Yönetici:</b> her şeyi görür. <b>Kayıt takip sorumlusu:</b> adaylar, kayıt, ödeme, yoklama, kasa ve havaleler; hakediş, gelir-gider ve ayarları görmez. <b>Eğitmen:</b> sadece kendi sınıfları, yoklama ve elden aldığı para.</div>
-  <section class="card"><h2>Ofis</h2><div class="list">${D.users.filter(u=>u.role==='admin'||u.role==='staff').map(u=>`<div class="item"><div class="grow tap" data-act="editstaff" data-id="${u.id}" style="cursor:pointer"><div class="title">${esc(u.name)}</div><div class="small muted">${esc(u.email||'e-posta yok')}</div></div>${pill(ROLE[u.role], u.role==='admin'?'acc':'')}${loginBtn(u)}</div>`).join('')}</div></section>
-  <section class="card"><h2>Eğitmenler</h2><div class="list">${D.users.filter(u=>u.role==='instructor').map(u=>`<div class="item"><div class="grow tap" data-act="edituser" data-id="${u.id}" style="cursor:pointer"><div class="title">${esc(u.name)}</div><div class="small muted">${D.classes.filter(c=>c.instructor_id===u.id && c.active).map(c=>esc(brName(c.branch_id))+' '+GUN[c.weekday].slice(0,3)+' '+c.time).join(' · ')||'Sınıfı yok'}</div></div><span class="small muted">${PAYTYPE[u.pay_type]}: ${tl(u.pay_type==='per_student'?u.fee_per_student:u.monthly_fee)}</span>${loginBtn(u)}</div>`).join('')}</div></section>`;
+  <section class="card"><h2>Ofis</h2><div class="list">${D.users.filter(u=>u.role==='admin'||u.role==='staff').map(u=>`<div class="item" style="flex-wrap:wrap"><div class="grow tap" data-act="editstaff" data-id="${u.id}" style="cursor:pointer;min-width:190px"><div class="title">${esc(u.name)}</div><div class="small muted">${esc(u.email||'e-posta yok')}</div></div>${pill(ROLE[u.role], u.role==='admin'?'acc':'')}${loginBtn(u)}</div>`).join('')}</div></section>
+  <section class="card"><h2>Eğitmenler</h2><div class="list">${D.users.filter(u=>u.role==='instructor').map(u=>`<div class="item" style="flex-wrap:wrap"><div class="grow tap" data-act="edituser" data-id="${u.id}" style="cursor:pointer;min-width:190px"><div class="title">${esc(u.name)}</div><div class="small muted">${D.classes.filter(c=>c.instructor_id===u.id && c.active).map(c=>esc(brName(c.branch_id))+' '+GUN[c.weekday].slice(0,3)+' '+c.time).join(' · ')||'Sınıfı yok'}</div></div><span class="small muted">${PAYTYPE[u.pay_type]}: ${tl(u.pay_type==='per_student'?u.fee_per_student:u.monthly_fee)}</span>${loginBtn(u)}</div>`).join('')}</div></section>`;
 }
 function loginBtn(u){
   if(u.id===ME?.id) return '';
@@ -1603,7 +1636,20 @@ function vOgrencilerim(){
 /* ---------- olaylar ---------- */
 let toastT;
 function toast(m){ clearTimeout(toastT); document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; t.setAttribute('role','status'); document.body.appendChild(t); toastT = setTimeout(()=>t.remove(), 3200); }
-function open(fn){ ui.sheet = fn; render(); }
+function open(fn){ ui.sheet = fn; render(); setTimeout(()=>{ const f = document.querySelector('.sheet input:not([type=hidden]):not([type=file]),.sheet select,.sheet textarea,.sheet button:not([data-act=close])') || document.querySelector('.sheet [data-act=close]'); f?.focus({preventScroll:true}); }, 30); }
+function a11yPass(){
+  document.querySelectorAll('[data-act]:not(button):not(a):not(input):not(select):not(label):not(.sheet-bg)').forEach(el=>{ if(!el.hasAttribute('tabindex')) el.setAttribute('tabindex','0'); if(!el.getAttribute('role')) el.setAttribute('role','button'); });
+  document.body.classList.toggle('locked', !!ui.sheet);
+  const sh = document.querySelector('.sheet'); if(sh){ const h = sh.querySelector('h2'); if(h){ h.id = 'sheet-title'; sh.setAttribute('aria-labelledby','sheet-title'); } }
+}
+document.addEventListener('keydown', e => {
+  if(e.key==='Escape' && ui.sheet){ e.preventDefault(); close(); return; }
+  if((e.key==='Enter' || e.key===' ') && e.target.matches?.('[data-act][role=button]:not(button)')){ e.preventDefault(); e.target.click(); return; }
+  if(e.key==='Tab' && ui.sheet){ const f = [...document.querySelectorAll('.sheet button:not([disabled]),.sheet input:not([type=hidden]),.sheet select,.sheet textarea,.sheet a[href],.sheet [tabindex]')].filter(x=>x.offsetParent!==null || x.type==='file');
+    if(!f.length) return; const first = f[0], last = f[f.length-1];
+    if(!e.target.closest('.sheet')){ e.preventDefault(); first.focus(); return; }
+    if(e.shiftKey && e.target===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && e.target===last){ e.preventDefault(); first.focus(); } }
+});
 function close(){ ui.sheet = null; ui.draft = {}; render(); }
 
 document.addEventListener('click', async e => {
@@ -1645,6 +1691,9 @@ document.addEventListener('click', async e => {
     case 'addguest': open(sheetGuest(id)); break;
     case 'plan': open(sheetPlan(el.dataset.k, el.dataset.c, el.dataset.d, el.dataset.v, el.dataset.from)); break;
     case 'doplan': await doPlan(el); break;
+    case 'txunmatch': { const t = db.get('bank_txs',id); if(!t || !confirm(`${t.sender} havalesi ${stName(t.student_id)} öğrencisinden kaldırılsın mı? Öğrenciye işlenen ödeme de silinir.`)) break;
+      if(t.payment_id && db.get('payments',t.payment_id)) await db.del('payments', t.payment_id);
+      await db.upd('bank_txs', t.id, {status:'bekliyor', student_id:null, payment_id:null}); render(); toast('Eşleşme kaldırıldı'); break; }
     case 'planlater': { const k = db.get('kurs',el.dataset.k); const fc = el.dataset.c, fd = el.dataset.d;
       const ex = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===fc && a.date===fd && !a.kind);
       if(ex) await db.upd('attendance', ex.id, {status:'izinli', kind:'telafiye', link_id:null, by:ME.id});
@@ -1653,8 +1702,8 @@ document.addEventListener('click', async e => {
     case 'unplan': { const t = id ? db.get('attendance',id) : null; const orig = el.dataset.orig ? db.get('attendance',el.dataset.orig) : D.attendance.find(a=>a.link_id===id);
       if(t && !t.planned){ toast('Bu ders işaretlenmiş, iptal edilemez'); break; }
       if(t) await db.del('attendance',t.id);
-      if(orig){ if(isMoved(orig)) await db.del('attendance',orig.id); else await db.upd('attendance',orig.id,{link_id:null}); }
-      render(); toast('Plan iptal edildi'); break; }
+      if(orig){ if(isMoved(orig) && !t) await db.del('attendance',orig.id); else await db.upd('attendance',orig.id,{link_id:null}); }
+      render(); toast(t && orig && isMoved(orig) ? 'Telafi iptal edildi, öğrenci "Telafi günü bekleyenler" listesine döndü' : 'İptal edildi'); break; }
     case 'guest': { const k = db.get('kurs',el.dataset.k); await db.ins('attendance',{kur_id:k.id,student_id:k.student_id,class_id:el.dataset.c,date:ui.day,status:el.dataset.v,by:ME.id}); close(); toast(el.dataset.v==='ek'?'Hızlandırılmış olarak eklendi':'Telafi olarak eklendi'); break; }
     case 'unguest': await db.del('attendance',id); render(); break;
     case 'newclass': open(sheetClass(null)); break;
@@ -1724,6 +1773,7 @@ function collectReg(f,d){ const fd = new FormData(f); for(const [k,v] of fd) d[k
 async function saveLead(form, quiet){
   const id = form.dataset.id; const fd = new FormData(form);
   const row = {name:(fd.get('name')||'').trim(), phone:(fd.get('phone')||'').replace(/\s/g,''), branch_id:fd.get('branch_id')||null, interest:fd.get('interest'), status:fd.get('status'), call_on:fd.get('call_on')||null, notes:fd.get('notes')||''};
+  if(!id && ui.draft.lead?.source) row.source = ui.draft.lead.source;
   if(id){ const l = db.get('leads',id); row.image = l.image||null; await db.upd('leads',id,row); }
   else { row.image = ui.draft.lead?.image||null; row.created_at = today(); row.created_by = ME.id; const l = await db.ins('leads',row); form.dataset.id = l.id; return l; }
   if(!quiet) toast('Kaydedildi');
@@ -1737,8 +1787,12 @@ document.addEventListener('submit', async e => {
   if(kind==='lead'){ if(!fd.get('phone') && !fd.get('name')){ toast('En azından telefon veya isim yazın'); return; } await saveLead(f); close(); toast('Aday kaydedildi'); }
   if(kind==='reg'){
     const d = ui.draft.reg; collectReg(f,d);
+    if(!d.studentId && !String(d.name||'').trim()){ toast('Ad soyad yazın'); return; }
     if(!d.class_id){ toast('Sınıf seçin'); return; }
-    { const c = db.get('classes',d.class_id); const n = classLoad(c.id, d.start_date || today()); const already = d.studentId && X.curKur[d.studentId]?.class_id===c.id; if(!already && n>=maxCap()){ toast(`Bu sınıfta ${maxCap()} kişi var, daha fazla alınamaz`); return; } }
+    { const c = db.get('classes',d.class_id); const st0 = d.start_date || today();
+      if(wday(st0)!==c.weekday){ toast(`İlk ders tarihi ${GUN[c.weekday]} olmalı`); return; }
+      const already = d.studentId && X.curKur[d.studentId]?.class_id===c.id;
+      if(!already){ const pk = peakLoad(c.id, st0, PKG[d.package].kur*DERS_PER_KUR); if(pk.n>=maxCap()){ toast(`${fdate(pk.week)} haftasında bu sınıfta ${pk.n} kişi var, daha fazla alınamaz`); return; } } }
     let st;
     if(d.studentId){ st = db.get('students',d.studentId); }
     else st = await db.ins('students',{created_at:today(),name:d.name.trim(),phone:(d.phone||'').replace(/\s/g,''),payer_names:'',branch_id:d.branch_id,notes:d.notes||'',lead_id:d.leadId,user_id:null});
@@ -1757,6 +1811,7 @@ document.addEventListener('submit', async e => {
     const d = ui.draft.pay; for(const [k,v] of fd) d[k]=v;
     const amt = +d.amount; if(!(amt>0) || !d.student_id){ toast('Öğrenci ve tutar gerekli'); return; }
     X = derive(); const reg = openReg(d.student_id);
+    { const bal = X.balance(d.student_id); if(amt > bal && !confirm(bal>0 ? `Öğrencinin borcu ${tl(bal)}. ${tl(amt)} girerseniz ${tl(amt-bal)} fazla ödeme olur. Devam edilsin mi?` : `Öğrencinin borcu yok. ${tl(amt)} fazla ödeme olarak kaydedilsin mi?`)) return; }
     const elden = d.method==='elden'; const holder = elden ? (d.holder_id||ME.id) : null; const holderAdmin = elden && ['admin','staff'].includes(db.get('users',holder)?.role);
     await db.ins('payments',{student_id:d.student_id,registration_id:reg?.id||null,amount:amt,date:d.date||today(),method:d.method,holder_id:holder,handed:elden?(holderAdmin?'onaylandi':'yok'):null,note:d.note||'',by:ME.id});
     const sid = d.student_id; ui.draft = {};
@@ -1766,11 +1821,12 @@ document.addEventListener('submit', async e => {
   if(kind==='class'){ const row = {branch_id:fd.get('branch_id'),weekday:+fd.get('weekday'),time:fd.get('time'),level:fd.get('level'),instructor_id:fd.get('instructor_id'),capacity:+fd.get('capacity')||5,active:!!fd.get('active')}; if(id) await db.upd('classes',id,row); else await db.ins('classes',row); close(); toast('Sınıf kaydedildi'); }
   if(kind==='handover'){ const ids = fd.getAll('p'); const to = fd.get('to'); for(const pid of ids) await db.upd('payments',pid,{handed:'teslim_edildi',handed_to:to,handed_at:today()}); close(); toast(`${usName(to)} onaylayınca kasaya geçecek`); }
   if(kind==='bank'){ const list = parseBank(fd.get('raw')||''); if(!list.length){ toast('Mailde tutar ve gönderen bulunamadı. Metnin tamamını yapıştırın.'); return; } const r = await addBankTxs(list); close(); ui.bankTab = r.unmatched ? 'bekliyor' : 'eslesti'; render(); toast(`${list.length} işlem okundu: ${r.matched} eşleşti, ${r.unmatched} eşleşmedi${r.ignored?', '+r.ignored+' eğitim dışı':''}`); }
+  if((kind==='user'||kind==='staff') && !String(fd.get('name')||'').trim()){ toast('Ad soyad yazın'); return; }
   if(kind==='user'){ const row = {name:fd.get('name').trim(),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),role:'instructor',pay_type:fd.get('pay_type'),fee_per_student:+fd.get('fee_per_student')||0,monthly_fee:+fd.get('monthly_fee')||0,active:true}; if(id) await db.upd('users',id,row); else { row.start_month = month(today()); await db.ins('users',row); } close(); toast('Kaydedildi'); }
   if(kind==='password'){ const {error} = await sb.auth.updateUser({password:fd.get('password')}); if(error){ toast('Şifre değiştirilemedi: '+error.message); return; } close(); toast('Şifreniz değişti'); }
   if(kind==='staff'){ const row = {name:fd.get('name').trim(),role:fd.get('role'),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),active:true}; if(id===ME.id && row.role!=='admin'){ toast('Kendi yönetici yetkinizi kaldıramazsınız'); return; } if(id) await db.upd('users',id,row); else await db.ins('users',row); close(); toast('Kaydedildi'); }
   if(kind==='expense'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('expenses',{date:fd.get('date')||today(),category:fd.get('category'),branch_id:fd.get('branch_id')||null,amount:amt,note:fd.get('note')||'',by:ME.id}); close(); toast('Gider kaydedildi'); }
-  if(kind==='payout'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('payouts',{instructor_id:id,month:ui.hkMonth,amount:amt,date:fd.get('date')||today(),note:fd.get('note')||'',by:ME.id}); close(); toast('Ödeme kaydedildi'); }
+  if(kind==='payout'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('payouts',{instructor_id:id,month:ui.hkMonth,due:dueOf(db.get('users',id),ui.hkMonth),amount:amt,date:fd.get('date')||today(),note:fd.get('note')||'',by:ME.id}); close(); toast('Ödeme kaydedildi'); }
   if(kind==='task'){ const k = f.dataset.k; await db.ins('tasks',{kind:k,title:fd.get('title').trim(),body:fd.get('body')||'',from_id:ME.id,to_id:k==='gorev'?fd.get('to_id'):null,status:'acik',due:fd.get('due')||null,created_at:today()}); close(); toast(k==='talep'?'Yönetime iletildi':'Görev verildi'); }
   if(kind==='settings'){
     const st = JSON.parse(JSON.stringify(SET()));

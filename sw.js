@@ -1,5 +1,5 @@
-const CACHE = 'boutich-akademi-4570a01b';
-const SHELL = ['./','./index.html','./vendor/supabase.js','./manifest.webmanifest','./icons/icon-192.png'];
+const CACHE = 'boutich-akademi-a8cb24b4';
+const SHELL = ['./','./index.html','./vendor/supabase.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE && k!=='boutich-share').map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -8,7 +8,8 @@ self.addEventListener('fetch', e => {
     e.respondWith((async()=>{ const fd = await e.request.formData(); const files = [];
       for(const f of fd.getAll('contact')) if(f && typeof f.text==='function') files.push(await f.text());
       const data = {title:fd.get('title')||'', text:fd.get('text')||'', url:fd.get('url')||'', files};
-      const c = await caches.open('boutich-share'); await c.put('./share-inbox', new Response(JSON.stringify(data), {headers:{'Content-Type':'application/json'}}));
+      const c = await caches.open('boutich-share'); let list = []; try{ const old = await c.match('./share-inbox'); if(old){ const o = await old.json(); list = Array.isArray(o) ? o : [o]; } }catch(_){}
+      list.push(data); await c.put('./share-inbox', new Response(JSON.stringify(list), {headers:{'Content-Type':'application/json'}}));
       return Response.redirect(new URL('./?share=1', self.registration.scope).href, 303); })());
     return;
   }
