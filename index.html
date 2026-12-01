@@ -1026,9 +1026,11 @@ function planOptions(k, fromClassId, fromDate, kind){
   const fc = db.get('classes',fromClassId); const insId = fc?.instructor_id; const ki = X.kur[k.id];
   const T = today();
   let start, end;
-  if(kind==='ek'){ start = T > fromDate ? T : fromDate; end = ki?.endDate || addDays(start,27); }
+  if(kind==='ek'){ start = T > fromDate ? T : fromDate; end = addDays(start,27); }
   else { start = T; end = addDays(T,7); }
-  if(ki?.endDate && ki.endDate < end) end = ki.endDate;
+  // kur dönemi: 4 haftalık süre; dersleri hâlâ bitmediyse öğrenci devam ettiği için en az 1 hafta ileri açık
+  const kurEnd = ki?.endDate ? (ki.lessons < DERS_PER_KUR ? [ki.endDate, addDays(start,7)].sort().pop() : ki.endDate) : addDays(start,7);
+  if(kurEnd < end) end = kurEnd;
   const cls = D.classes.filter(c=>c.active && c.instructor_id===insId && c.id!==k.class_id);
   const out = [];
   for(let d = start; d <= end; d = addDays(d,1)){
@@ -1050,7 +1052,7 @@ function sheetPlan(kurId, fromClassId, fromDate, kind, fromAttId){
     <div class="hint">${kind==='ek'
       ? `<b>${esc(s.name)}</b> kur dönemi içinde eğitmenin diğer sınıflarında hızlandırılmış ders alabilir. Aynı güne birden fazla ders seçilebilir. Seçtikçe eklenir, bitince pencereyi kapatın. Kalan ders hakkı: <b>${Math.max(0, DERS_PER_KUR - X.kur[k.id].lessons - D.attendance.filter(x=>x.kur_id===k.id && x.planned).length - 1)}</b>`
       : `<b>${esc(s.name)}</b>, ${fdate(fromDate)} tarihli dersi kaçırıyor. Aşağıdan telafi dersini seçin. Bu ders "Gelmedi" sayılmaz.`}</div>
-    <div class="small muted">${fdate(start)} – ${fdate(end)} arası, ${esc(usName(db.get('classes',fromClassId)?.instructor_id))} sınıfları${end===X.kur[k.id]?.endDate?' (kur dönemi '+fdate(end)+' bitiyor)':''}</div>
+    <div class="small muted">${fdate(start)} – ${fdate(end)} arası, ${esc(usName(db.get('classes',fromClassId)?.instructor_id))} sınıfları${end===X.kur[k.id]?.endDate?' (kur dönemi '+fdate(end)+' bitiyor)':''}${(X.kur[k.id]?.endDate||'9') < fromDate ? ' · kurun 4 haftası doldu ama dersleri bitmediği için devam ediyor':''}</div>
     <div class="card"><div class="list">${out.length ? out.map(o=>`<div class="item" style="flex-wrap:wrap">
       <div class="grow" style="min-width:150px"><div class="title">${GUN[o.c.weekday]} ${fdate(o.d)} · ${o.c.time}</div><div class="small muted">${esc(brName(o.c.branch_id))} · ${LEVEL[o.c.level]}</div></div>
       <span class="pill ${o.full?'bad':o.warn?'warn':'ok'}">${o.n}/${o.c.capacity}${o.full?' dolu':o.warn?' · 6. kişi':''}</span>
