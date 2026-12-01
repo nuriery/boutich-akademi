@@ -843,7 +843,7 @@ function sheetStudent(id){
           ${ki.complete?pill('Tamamlandı '+fdate(ki.completeDate),'ok'):ki.lessons>=DERS_PER_KUR?pill('Ödeme eksik','warn'):k.status==='iptal'?pill('İptal'):''}
           ${!ki.complete && ki.lessons<DERS_PER_KUR && ki.endDate<today() && ki.lessons>0?pill('Kur süresi doldu','bad'):''}</div>
           <div class="small muted">${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))} · başlangıç ${fdate(k.start_date)}</div>
-          ${att.length?`<div class="small muted">${att.map(a=>`${fdate(a.date)} ${isMoved(a)?'telafiye kaldı':a.planned?(a.kind==='ek'?'ek ders planlı':'telafi planlı'):a.status==='var'?'✓':a.status==='telafi'?'telafi ✓':a.status==='ek'?'ek ders ✓':a.status==='izinli'?'haber verdi':a.kind?(a.kind==='ek'?'ek derse gelmedi':'telafiye gelmedi'):'yok'}`).join(' · ')}</div>`:''}
+          ${att.length?`<div class="small muted">${att.map(a=>`${fdate(a.date)} ${isMoved(a)?'telafiye kaldı':a.planned?(a.kind==='ek'?'hızlandırılmış planlı':'telafi planlı'):a.status==='var'?'✓':a.status==='telafi'?'telafi ✓':a.status==='ek'?'hızlandırılmış ✓':a.status==='izinli'?'haber verdi':a.kind?(a.kind==='ek'?'hızlandırılmışa gelmedi':'telafiye gelmedi'):'yok'}`).join(' · ')}</div>`:''}
           </div>${admin && !ki.complete?`<button class="btn sm ghost" data-act="movekur" data-id="${k.id}">Sınıf değiştir</button>`:''}</div>`; }).join('') || '<div class="empty">Kur yok.</div>'}
     </div></section>
     <section class="card"><h3>Kayıtlar</h3><div class="list">${regs.map(r=>`<div class="item"><div class="grow"><div class="title">${esc(PKG[r.package]?.ad||r.package)}</div><div class="small muted">${fdate(r.created_at)} · ödenen ${tl(X.regPaid[r.id])}</div></div><span class="money">${tl(r.price)}</span></div>`).join('')}</div></section>
@@ -983,7 +983,7 @@ function rosterRow(r, c, date){
   const head = (tag) => `<div class="grow" style="min-width:150px"><div class="title">${esc(s.name)} ${tag||''}</div>
       <div class="small muted row" style="gap:6px">${r.k.seq}. kur ${stitches(ki.lessons)} ${bal>0?`<span style="color:var(--bad)">· ${tl(bal)} borç</span>`:''}</div></div>`;
   if(r.guest){
-    const kindTxt = a.kind==='ek' ? 'Ek ders' : 'Telafi';
+    const kindTxt = a.kind==='ek' ? 'Hızlandırılmış' : 'Telafi';
     const came = !a.planned && (st==='telafi'||st==='ek'), miss = !a.planned && st==='yok';
     const from = a.kind==='telafi' ? D.attendance.find(x=>x.link_id===a.id && isMoved(x)) : null;
     return `<div class="item" style="flex-wrap:wrap">${head(pill(kindTxt,'thr'))}
@@ -1006,7 +1006,7 @@ function rosterRow(r, c, date){
   const canEk = ki.lessons + planned + (st && COUNTED.includes(st) ? 0 : 1) < DERS_PER_KUR;   // bugünkü dersi de hesaba kat
   return `<div class="item" style="flex-wrap:wrap">${head()}
     <div class="row" style="gap:6px;flex-wrap:wrap"><div class="seg" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}${opt('izinli','Haber verdi',st==='izinli')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button></div>
-    ${canEk?`<button class="btn sm ghost" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" title="Kur içinde ek ders (hızlandırılmış)">+ Ek ders</button>`:''}</div>
+    ${canEk?`<button class="btn sm ghost" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" title="Kur içinde fazladan ders">+ Hızlandırılmış</button>`:''}</div>
   </div>`;
 }
 function planOptions(k, fromClassId, fromDate, kind){
@@ -1033,10 +1033,10 @@ function sheetPlan(kurId, fromClassId, fromDate, kind, fromAttId){
   return () => {
     const k = db.get('kurs',kurId); const s = db.get('students',k.student_id);
     const {out, start, end} = planOptions(k, fromClassId, fromDate, kind);
-    const title = kind==='ek' ? 'Ek ders (hızlandırılmış)' : 'Telafi planla';
+    const title = kind==='ek' ? 'Hızlandırılmış ders ekle' : 'Telafi planla';
     return `<div class="sheet-h"><h2>${title}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="hint">${kind==='ek'
-      ? `<b>${esc(s.name)}</b> kur dönemi içinde eğitmenin diğer sınıflarında ek ders alabilir. Aynı güne birden fazla ders seçilebilir. Seçtikçe eklenir, bitince pencereyi kapatın. Kalan ders hakkı: <b>${Math.max(0, DERS_PER_KUR - X.kur[k.id].lessons - D.attendance.filter(x=>x.kur_id===k.id && x.planned).length - 1)}</b>`
+      ? `<b>${esc(s.name)}</b> kur dönemi içinde eğitmenin diğer sınıflarında hızlandırılmış ders alabilir. Aynı güne birden fazla ders seçilebilir. Seçtikçe eklenir, bitince pencereyi kapatın. Kalan ders hakkı: <b>${Math.max(0, DERS_PER_KUR - X.kur[k.id].lessons - D.attendance.filter(x=>x.kur_id===k.id && x.planned).length - 1)}</b>`
       : `<b>${esc(s.name)}</b>, ${fdate(fromDate)} tarihli dersi kaçırıyor. Aşağıdan telafi dersini seçin. Bu ders "Gelmedi" sayılmaz.`}</div>
     <div class="small muted">${fdate(start)} – ${fdate(end)} arası, ${esc(usName(db.get('classes',fromClassId)?.instructor_id))} sınıfları${end===X.kur[k.id]?.endDate?' (kur dönemi '+fdate(end)+' bitiyor)':''}</div>
     <div class="card"><div class="list">${out.length ? out.map(o=>`<div class="item" style="flex-wrap:wrap">
@@ -1064,7 +1064,7 @@ async function doPlan(el){
     }
   }
   if(kind==='ek') render(); else close();
-  toast(`${kind==='ek'?'Ek ders':'Telafi'} planlandı: ${GUN[c.weekday]} ${fdate(d)} ${c.time}`);
+  toast(`${kind==='ek'?'Hızlandırılmış ders':'Telafi'} planlandı: ${GUN[c.weekday]} ${fdate(d)} ${c.time}`);
 }
 function sheetGuest(classId){
   return () => {
@@ -1074,10 +1074,10 @@ function sheetGuest(classId){
     const same = Object.values(X.curKur).filter(k=>k && k.class_id===classId);
     return `
     <div class="sheet-h"><h2>Derse öğrenci ekle</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
-    <div class="hint"><b>Telafi:</b> kaçırdığı dersi bu derste tamamlıyor. <b>Ek ders:</b> bu hafta ikinci dersini alıyor (hızlandırılmış). İkisi de kuruna 1 ders olarak sayılır.</div>
+    <div class="hint"><b>Telafi:</b> kaçırdığı dersi bu derste tamamlıyor. <b>Hızlandırılmış:</b> bu hafta ikinci dersini alıyor (hızlandırılmış). İkisi de kuruna 1 ders olarak sayılır.</div>
     <div class="small muted">${esc(clsLabel(c))} · ${fdateL(date)}</div>
-    <div class="card"><div class="list">${cand.map(k=>{ const kc = db.get('classes',k.class_id); return `<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${esc(clsLabel(kc))} · ${X.kur[k.id].lessons}/${DERS_PER_KUR}</div></div><div class="row" style="gap:6px"><button class="btn sm" data-act="guest" data-k="${k.id}" data-c="${classId}" data-v="telafi">Telafi</button><button class="btn sm" data-act="guest" data-k="${k.id}" data-c="${classId}" data-v="ek">Ek ders</button></div></div>`; }).join('') || '<div class="empty">Eklenebilecek başka öğrenci yok.</div>'}</div></div>
-    ${same.length?`<div class="small muted">Bu sınıfın kendi öğrencileri listede zaten var. Haftada ikinci dersi aynı sınıfta yapılacaksa günü değiştirip o güne "Ek ders" olarak ekleyin.</div>`:''}`;
+    <div class="card"><div class="list">${cand.map(k=>{ const kc = db.get('classes',k.class_id); return `<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${esc(clsLabel(kc))} · ${X.kur[k.id].lessons}/${DERS_PER_KUR}</div></div><div class="row" style="gap:6px"><button class="btn sm" data-act="guest" data-k="${k.id}" data-c="${classId}" data-v="telafi">Telafi</button><button class="btn sm" data-act="guest" data-k="${k.id}" data-c="${classId}" data-v="ek">Hızlandırılmış</button></div></div>`; }).join('') || '<div class="empty">Eklenebilecek başka öğrenci yok.</div>'}</div></div>
+    ${same.length?`<div class="small muted">Bu sınıfın kendi öğrencileri listede zaten var. Haftada ikinci dersi aynı sınıfta yapılacaksa günü değiştirip o güne "Hızlandırılmış" olarak ekleyin.</div>`:''}`;
   };
 }
 async function mark(kurId, classId, v){
@@ -1635,7 +1635,7 @@ document.addEventListener('click', async e => {
       if(t) await db.del('attendance',t.id);
       if(orig){ if(isMoved(orig)) await db.del('attendance',orig.id); else await db.upd('attendance',orig.id,{link_id:null}); }
       render(); toast('Plan iptal edildi'); break; }
-    case 'guest': { const k = db.get('kurs',el.dataset.k); await db.ins('attendance',{kur_id:k.id,student_id:k.student_id,class_id:el.dataset.c,date:ui.day,status:el.dataset.v,by:ME.id}); close(); toast(el.dataset.v==='ek'?'Ek ders olarak eklendi':'Telafi olarak eklendi'); break; }
+    case 'guest': { const k = db.get('kurs',el.dataset.k); await db.ins('attendance',{kur_id:k.id,student_id:k.student_id,class_id:el.dataset.c,date:ui.day,status:el.dataset.v,by:ME.id}); close(); toast(el.dataset.v==='ek'?'Hızlandırılmış olarak eklendi':'Telafi olarak eklendi'); break; }
     case 'unguest': await db.del('attendance',id); render(); break;
     case 'newclass': open(sheetClass(null)); break;
     case 'gridbr': ui.gridBranch = id; render(); break;
