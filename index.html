@@ -119,6 +119,7 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
 .seg button{border:0;background:var(--surface);padding:8px 11px;cursor:pointer;font-size:.86rem;font-weight:500;min-height:38px}
 .seg button + button{border-left:1px solid var(--line)}
+.seg4{display:flex;width:100%}.seg4 button{flex:1 1 auto;padding:8px 4px;font-size:.82rem;min-width:0;white-space:nowrap}
 .seg button.on-var{background:var(--ok);color:#fff}
 .seg button.on-yok{background:var(--bad);color:#fff}
 .seg button.on-izinli{background:var(--warn);color:#fff}
@@ -962,6 +963,7 @@ function vDersler(){
   <div class="card daynav"><button class="btn sm" data-act="day" data-n="-1" aria-label="Önceki gün">‹</button><div class="grow">${fdateL(date)}${date===today()?' · bugün':''}</div><button class="btn sm" data-act="day" data-n="1" aria-label="Sonraki gün">›</button></div>
   ${date!==today()?`<button class="btn sm ghost" data-act="day" data-n="0">Bugüne dön</button>`:''}
   ${pendingMakeups()}
+  ${mine.length ? `<div class="small muted">Yoklama almak için sınıfa dokunun.</div>` : ''}
   ${mine.length ? mine.map(c=>sessionCard(c,date)).join('') : `<div class="empty">${GUN[w]} günü ${isAdmin()?'':'sizin '}dersiniz yok.</div>`}`;
 }
 function pendingMakeups(){
@@ -972,12 +974,12 @@ function pendingMakeups(){
 }
 function sessionCard(c, date){
   const R = roster(c.id, date);
-  const open = ui.openClass===c.id || !isAdmin();
+  const open = ui.openClass===c.id;
   const marked = R.filter(r=>r.att && !r.att.planned).length;
   return `<section class="card ${open?'stitch':''}">
-    <div class="row between ${isAdmin()?'tap':''}" ${isAdmin()?`data-act="openclass" data-id="${c.id}" style="cursor:pointer"`:''}>
+    <div class="row between tap" data-act="openclass" data-id="${c.id}" style="cursor:pointer" role="button" aria-expanded="${open}">
       <div class="row"><span class="slot">${c.time}</span><div><div class="title">${esc(brName(c.branch_id))} · ${LEVEL[c.level]}</div><div class="small muted">${isAdmin()?esc(usName(c.instructor_id))+' · ':''}${R.length} öğrenci</div></div></div>
-      ${marked===R.length && R.length ? pill('Yoklama tamam','ok') : pill(`${marked}/${R.length} işaretli`, marked?'acc':'warn')}
+      <div class="row" style="gap:6px">${marked===R.length && R.length ? pill('Yoklama tamam','ok') : pill(`${marked}/${R.length} işaretli`, marked?'acc':'warn')}<span aria-hidden="true" style="font-size:1.1rem;color:var(--muted);transform:rotate(${open?90:0}deg);display:inline-block">›</span></div>
     </div>
     ${open ? `<div class="list" style="margin-top:6px">${R.map(r=>rosterRow(r,c,date)).join('') || '<div class="empty">Bu sınıfta öğrenci yok.</div>'}</div>
 ` : ''}
@@ -1016,8 +1018,7 @@ function rosterRow(r, c, date){
   const planned = D.attendance.filter(x=>x.kur_id===r.k.id && x.planned).length;
   const canEk = ki.lessons + planned + (st && COUNTED.includes(st) ? 0 : 1) < DERS_PER_KUR;   // bugünkü dersi de hesaba kat
   return `<div class="item" style="flex-wrap:wrap">${head()}
-    <div class="row" style="gap:6px;flex-wrap:wrap"><div class="seg" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button></div>
-    ${canEk?`<button class="btn sm ghost" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" title="Kur içinde fazladan ders">+ Hızlandırılmış</button>`:''}</div>
+    <div class="seg seg4" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button><button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" ${canEk?'':'disabled title="Bu kurda ders hakkı kalmadı"'} style="${canEk?'':'opacity:.45;cursor:not-allowed'}">Hızlandırılmış</button></div>
   </div>`;
 }
 function planOptions(k, fromClassId, fromDate, kind){
