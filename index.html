@@ -882,7 +882,7 @@ function sheetRegister(opts={}){
     <div class="sheet-h"><h2>${d.studentId?'Yeni kura devam':'Yeni kayıt'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <form class="stack" data-form="reg">
       ${d.studentId ? '' : contactBox('reg')}
-      ${d.studentId ? `<div class="hint">${esc(d.name)} için yeni kur açılıyor. Eğitmene ${X.kursOf(d.studentId).length+1}. kur için +${BONUS(X.kursOf(d.studentId).length+1)} TL devam primi yazılır.</div>` : `
+      ${d.studentId ? `<div class="hint">${esc(d.name)} için yeni kur açılıyor. Eğitmen öğrenci başı ücretliyse ${X.kursOf(d.studentId).length+1}. kur için +${BONUS(X.kursOf(d.studentId).length+1)} TL devam primi yazılır (aylık sabit ücretlilere yazılmaz).</div>` : `
       <div class="grid2">
         <label class="f">Ad soyad<input id="reg-name" name="name" required value="${esc(d.name)}"></label>
         <label class="f">Telefon<input id="reg-phone" name="phone" inputmode="tel" value="${esc(phoneFmt(d.phone))}"></label>
@@ -1279,7 +1279,7 @@ function dueOf(u, m){ const ps = D.payouts.filter(p=>p.instructor_id===u.id && p
 function hakedisFor(u, m){
   if(m < (u.start_month||'0000')) return {lines:[], fixed:0, fixedTxt:'', total:0};
   const done = Object.values(X.kur).filter(k=>k.complete && month(k.completeDate)===m && kurIns(k)===u.id).sort((a,b)=>a.completeDate.localeCompare(b.completeDate));
-  const lines = done.map(k=>({k, base: u.pay_type==='per_student' ? +u.fee_per_student||0 : 0, bonus: BONUS(k.k.seq)}));
+  const lines = done.map(k=>({k, base: u.pay_type==='per_student' ? +u.fee_per_student||0 : 0, bonus: u.pay_type==='per_student' ? BONUS(k.k.seq) : 0}));
   let fixed = 0, fixedTxt = '';
   if(m >= (u.start_month||'0000') && m <= month(today())){
     const myCls = new Set(D.classes.filter(c=>c.instructor_id===u.id).map(c=>c.id));
@@ -1327,7 +1327,7 @@ function vHakedis(){
   return `
   <h1>Eğitmen hakedişi</h1>
   <div class="card daynav"><button class="btn sm" data-act="hkm" data-n="-1" aria-label="Önceki ay">‹</button><div class="grow">${monthName(m)}</div><button class="btn sm" data-act="hkm" data-n="1" aria-label="Sonraki ay">›</button></div>
-  <div class="hint">Sadece 4 dersini bitiren <b>ve</b> o kurun ödemesini tamamlayan öğrenciler sayılır. Devam primi: 2. kur +${tl(SET().bonus2)}, 3. kur ve sonrası +${tl(SET().bonus3)}. Ödeme girince hakediş onaylanır; eksik ya da fazla ödeme sonraki aya devreder.</div>
+  <div class="hint">Sadece 4 dersini bitiren <b>ve</b> o kurun ödemesini tamamlayan öğrenciler sayılır. Devam primi: 2. kur +${tl(SET().bonus2)}, 3. kur ve sonrası +${tl(SET().bonus3)} (sadece öğrenci başı ücretli eğitmenlere). Ödeme girince hakediş onaylanır; eksik ya da fazla ödeme sonraki aya devreder.</div>
   ${cards.join('')}
   <div class="card list"><div class="item"><b class="grow">Bu ayın toplam hakedişi</b><span class="money">${tl(grand)}</span></div><div class="item"><b class="grow">Ödenmesi kalan</b><span class="slot" style="font-size:1.2rem">${tl(grandLeft)}</span></div></div>`;
 }
