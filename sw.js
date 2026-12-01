@@ -1,9 +1,17 @@
-const CACHE = 'boutich-akademi-d33ef60e';
+const CACHE = 'boutich-akademi-c1e6f7cf';
 const SHELL = ['./','./index.html','./vendor/supabase.js','./manifest.webmanifest','./icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE && k!=='boutich-share').map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
+  if(e.request.method==='POST' && u.origin===location.origin && u.pathname.endsWith('/share')){   // rehberden paylaşılan kişi
+    e.respondWith((async()=>{ const fd = await e.request.formData(); const files = [];
+      for(const f of fd.getAll('contact')) if(f && typeof f.text==='function') files.push(await f.text());
+      const data = {title:fd.get('title')||'', text:fd.get('text')||'', url:fd.get('url')||'', files};
+      const c = await caches.open('boutich-share'); await c.put('./share-inbox', new Response(JSON.stringify(data), {headers:{'Content-Type':'application/json'}}));
+      return Response.redirect(new URL('./?share=1', self.registration.scope).href, 303); })());
+    return;
+  }
   if(e.request.method!=='GET' || u.origin!==location.origin) return;   // veritabanı istekleri her zaman ağdan
   e.respondWith(fetch(e.request).then(r=>{ const c=r.clone(); caches.open(CACHE).then(x=>x.put(e.request,c)); return r; }).catch(()=>caches.match(e.request).then(r=>r||caches.match('./index.html'))));
 });

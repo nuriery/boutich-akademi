@@ -648,6 +648,7 @@ function sheetLead(id){
   return () => `
   <div class="sheet-h"><h2>${id?'Aday':'Yeni aday'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
   <form class="stack" data-form="lead" data-id="${id||''}">
+    ${id?'':contactBox('lead')}
     <div class="stack card">
       <label class="f">Mesajın ekran görüntüsü
         <input type="file" id="lead-img" accept="image/*" data-change="leadimg"></label>
@@ -672,6 +673,130 @@ function sheetLead(id){
       ${id ? `<button class="btn ghost danger" type="button" data-act="dellead" data-id="${id}">Sil</button>`:''}
     </div>
   </form>`;
+}
+
+/* ---------- REHBERDEN KİŞİ ---------- */
+function qpDecode(v){ try{ const bytes = []; const t = v.replace(/=\r?\n/g,''); for(let i=0;i<t.length;i++){ if(t[i]==='=' && /^[0-9A-F]{2}$/i.test(t.substr(i+1,2))){ bytes.push(parseInt(t.substr(i+1,2),16)); i+=2; } else bytes.push(t.charCodeAt(i)); } return new TextDecoder('utf-8').decode(new Uint8Array(bytes)); }catch(_){ return v; } }
+function parseVCards(text){
+  const out = []; if(!/BEGIN:VCARD/i.test(text||'')) return out;
+  const unfolded = String(text).replace(/\r\n/g,'\n').replace(/\n[ \t]/g,'');
+  for(const block of unfolded.split(/BEGIN:VCARD/i).slice(1)){
+    const c = {name:'', phones:[], note:'', org:'', phonetic:'', related:''};
+    // QP satır devamları (=\n) birleşsin
+    const lines = block.replace(/=\n/g,'').split('\n');
+    for(let line of lines){
+      const i = line.indexOf(':'); if(i<0) continue;
+      const head = line.slice(0,i), up = head.toUpperCase(); let val = line.slice(i+1).trim();
+      if(/QUOTED-PRINTABLE/.test(up)) val = qpDecode(val);
+      val = val.replace(/\\n/gi,'\n').replace(/\\([,;:\\])/g,'$1');
+      const key = up.split(';')[0].replace(/^ITEM\d+\./,'');
+      if(key==='FN') c.name = val;
+      else if(key==='N' && !c.name) c.name = val.split(';').slice(0,3).reverse().filter(Boolean).join(' ').trim();
+      else if(key==='TEL') c.phones.push(val.replace(/[^\d+]/g,''));
+      else if(key==='NOTE') c.note = (c.note?c.note+'\n':'') + val;
+      else if(key==='ORG' || key==='TITLE') c.org = [c.org, val.replace(/;+$/,'').replace(/;/g,' ')].filter(Boolean).join(' ');
+      else if(key.startsWith('X-PHONETIC') || key==='SORT-STRING' || key==='SOUND') c.phonetic = [c.phonetic, val.replace(/;/g,' ')].filter(Boolean).join(' ').trim();
+      else if(key==='RELATED' || key==='X-RELATION' || key.startsWith('X-ABRELATEDNAMES')) c.related = [c.related, val].filter(Boolean).join(' ');
+      else if(key==='X-ANDROID-CUSTOM' && /relation/i.test(val)) c.related = [c.related, val.split(';')[1]||''].filter(Boolean).join(' ');
+    }
+    if(c.name || c.phones.length) out.push(c);
+  }
+  return out;
+}
+function contactsFromText(text){
+  const v = parseVCards(text); if(v.length) return v;
+  const t = String(text||'').trim(); if(!t) return [];
+  const ph = (t.match(/(\+?90[\s-]?)?0?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}/)||[''])[0];
+  const name = t.split('\n').map(x=>x.trim()).find(x=>x && !/\d{3}/.test(x)) || '';
+  return [{name, phones: ph?[ph.replace(/[^\d+]/g,'')]:[], note: t, org:'', phonetic:'', related:''}];
+}
+const DAY_WORDS = [[6,['CUMARTESI','CMT','CTESI']],[1,['PAZARTESI','PZT','PTESI']],[3,['CARSAMBA','CAR','CRS']],[4,['PERSEMBE','PER','PRS']],[2,['SALI','SAL']],[5,['CUMA','CUM']],[7,['PAZAR','PAZ']]];
+const AYLAR = ['OCAK','SUBAT','MART','NISAN','MAYIS','HAZIRAN','TEMMUZ','AGUSTOS','EYLUL','EKIM','KASIM','ARALIK'];
+function guessDate(N){
+  const m = N.match(new RegExp('(\\d{1,2}) ('+AYLAR.join('|')+')'));
+  if(!m) return '';
+  const T = today(); let y = +T.slice(0,4); const mo = AYLAR.indexOf(m[2])+1; const d = +m[1]; if(d<1||d>31) return '';
+  let x = `${y}-${pad(mo)}-${pad(d)}`; if(x < addDays(T,-60)) x = `${y+1}-${pad(mo)}-${pad(d)}`;
+  return x;
+}
+function guessContact(c){
+  const full = c.name || '';
+  const ci = full.indexOf(',');
+  const person = (ci>0 ? full.slice(0,ci) : full).trim(), tag = ci>0 ? full.slice(ci+1).trim() : '';
+  const all = [full, c.phonetic, c.org, c.note].filter(Boolean).join(' ');
+  const N = ' '+norm(all)+' ';
+  const g = {branch_id:'', weekday:0, time:'', level:'', class_id:'', instructor_id:'', start_date:''};
+  g.isLead = / ADAY /.test(' '+norm(full)+' ');
+  for(const b of D.branches){ const bn = norm(b.name); if(bn && N.includes(' '+bn+' ')) { g.branch_id = b.id; break; } }
+  if(!g.branch_id) for(const b of D.branches){ const bn = norm(b.name).slice(0,4); if(bn.length>=4 && N.includes(' '+bn)){ g.branch_id = b.id; break; } }
+  for(const [d,ws] of DAY_WORDS){ if(ws.some(w=>N.includes(' '+w+' '))){ g.weekday = d; break; } }
+  const tm = [c.phonetic, full, c.note, c.org].filter(Boolean).join(' ').match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
+  if(tm) g.time = pad(+tm[1])+':'+tm[2];
+  if(/ TEMEL /.test(N)) g.level='temel'; else if(/ ORTA /.test(N)) g.level='orta'; else if(/ ILERI /.test(N)) g.level='ileri';
+  if(c.related){ const R = ' '+norm(c.related)+' '; const ins = D.users.filter(u=>u.role==='instructor'); const hit = ins.find(u=>{ const f = norm(u.name).split(' ')[0]; return f.length>=3 && R.includes(' '+f+' '); }); if(hit) g.instructor_id = hit.id; }
+  g.start_date = guessDate(N);
+  let cs = D.classes.filter(x=>x.active);
+  if(g.branch_id) cs = cs.filter(x=>x.branch_id===g.branch_id);
+  if(g.weekday) cs = cs.filter(x=>x.weekday===g.weekday);
+  if(g.time) cs = cs.filter(x=>x.time===g.time);
+  if(g.instructor_id && cs.some(x=>x.instructor_id===g.instructor_id)) cs = cs.filter(x=>x.instructor_id===g.instructor_id);
+  if(g.level && cs.some(x=>x.level===g.level)) cs = cs.filter(x=>x.level===g.level);
+  if((g.weekday || g.time) && cs.length===1){ g.class_id = cs[0].id; g.branch_id = cs[0].branch_id; }
+  else if((g.weekday && g.time) && cs.length){ g.class_id = cs[0].id; g.branch_id = cs[0].branch_id; }
+  g.name = person || full;
+  g.phone = (c.phones[0]||'').replace(/^\+?90/,'0'); if(g.phone && g.phone[0]!=='0' && g.phone.length===10) g.phone = '0'+g.phone;
+  g.note = [c.note, c.related ? 'Eğitmen (rehber): '+c.related : '', 'Rehberdeki kayıt: '+[full, c.phonetic, c.org].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+  return g;
+}
+function applyContactTo(kind, c){
+  const g = guessContact(c);
+  if(kind==='reg'){
+    const d = ui.draft.reg ||= {}; d.name = g.name || d.name; d.phone = g.phone || d.phone;
+    if(g.branch_id) d.branch_id = g.branch_id;
+    if(g.class_id){ d.class_id = g.class_id; d.start_date=''; const cl = db.get('classes',g.class_id); d.package = cl.level==='temel'?'temel':(d.package==='temel'?'3ay':d.package); d.price = null; }
+    else if(g.level){ d.package = g.level==='temel'?'temel':'3ay'; d.price = null; }
+    if(g.start_date){ const cl = db.get('classes',d.class_id); d.start_date = (!cl || wday(g.start_date)===cl.weekday) ? g.start_date : ''; d.from = g.start_date; }
+    if(g.note) d.notes = [d.notes, g.note].filter(Boolean).join('\n');
+  } else {
+    const l = ui.draft.lead ||= {status:'yeni',interest:'temel',call_on:today()}; l.name = g.name || l.name; l.phone = g.phone || l.phone;
+    if(g.branch_id) l.branch_id = g.branch_id; if(g.level) l.interest = g.level; l.source = l.source || 'rehber';
+    if(g.note) l.notes = [l.notes, g.note].filter(Boolean).join('\n');
+  }
+  const found = [g.branch_id && brName(g.branch_id), g.class_id ? (()=>{ const cl = db.get('classes',g.class_id); return GUN[cl.weekday]+' '+cl.time+' · '+usName(cl.instructor_id); })() : [g.weekday&&GUN[g.weekday], g.time].filter(Boolean).join(' '), g.level && LEVEL[g.level], g.start_date && 'başlangıç '+fdate(g.start_date)].filter(Boolean).join(', ');
+  ui.draft.contactMsg = (found ? `Rehberden alındı: ${found}.` : 'Rehberden alındı.') + (kind==='reg' && !g.class_id ? ' Sınıf bulunamadı, lütfen seçin.' : ' Kontrol edip kaydedin.');
+}
+function contactBox(kind){
+  const canPick = 'contacts' in navigator && 'ContactsManager' in window;
+  return `<div class="card stack" style="padding:10px 12px">
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      ${canPick?`<button class="btn sm" type="button" data-act="pickcontact" data-k="${kind}">${ic('users',16)} Rehberden seç</button>`:''}
+      <label class="btn sm ghost" style="cursor:pointer">Kişi kartı yükle (.vcf)<input type="file" accept=".vcf,text/vcard,text/x-vcard" data-change="vcf" data-k="${kind}" style="display:none"></label>
+    </div>
+    <div class="small ${ui.draft.contactMsg?'':'muted'}" style="${ui.draft.contactMsg?'color:var(--accent)':''}">${esc(ui.draft.contactMsg || (canPick?'Rehberdeki kişiyi seçin ya da rehberden "Paylaş > Boutich Akademi" deyin.':'Rehberde kişiyi "Paylaş > Dosyalara kaydet" deyip buradan seçebilirsiniz.'))}</div>
+  </div>`;
+}
+function sheetShared(list){
+  return () => `<div class="sheet-h"><h2>Rehberden gelen kişi</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  ${list.length ? list.map((c,i)=>{ const g = guessContact(c); const cl = g.class_id ? db.get('classes',g.class_id) : null; return `<div class="card stack">
+    <div><div class="title">${esc(g.name||c.name||'İsimsiz')}</div><div class="small muted">${esc(phoneFmt(g.phone)||'telefon yok')}</div></div>
+    <div class="small">${cl ? `Sınıf: <b>${esc(clsLabel(cl))}</b> · ${esc(usName(cl.instructor_id))}` : g.branch_id ? `Şube: <b>${esc(brName(g.branch_id))}</b>${g.weekday||g.time?' · '+esc([g.weekday&&GUN[g.weekday], g.time].filter(Boolean).join(' ')):''}${g.isLead?'':' (sınıf bulunamadı)'}` : '<span class="muted">Şube bilgisi bulunamadı</span>'}${g.level?' · '+LEVEL[g.level]:''}</div>
+    ${c.note?`<div class="small muted" style="white-space:pre-wrap">Not: ${esc(c.note)}</div>`:''}
+    ${g.start_date?`<div class="small">Başlangıç: <b>${fdateL(g.start_date)}</b></div>`:''}
+    <div class="small">${g.isLead?pill('Aday','thr'):pill('Öğrenci','ok')} <span class="muted">${g.isLead?'Adında "Aday" geçiyor.':'Kayıt olan öğrenci olarak görünüyor.'}</span></div>
+    <div class="row">${g.isLead
+      ? `<button class="btn pri" data-act="sharedlead" data-i="${i}">Aday olarak ekle</button><button class="btn" data-act="sharedreg" data-i="${i}">Öğrenci kaydı yap</button>`
+      : `<button class="btn pri" data-act="sharedreg" data-i="${i}">Öğrenci kaydı yap</button><button class="btn" data-act="sharedlead" data-i="${i}">Aday olarak ekle</button>`}</div>
+  </div>`; }).join('') : '<div class="empty">Paylaşılan kişide isim ya da telefon bulunamadı.</div>'}`;
+}
+async function readShareInbox(){
+  if(!/[?&]share=1/.test(location.search) || !('caches' in window)) return null;
+  try{
+    const c = await caches.open('boutich-share'); const r = await c.match('./share-inbox'); if(!r) return null;
+    const data = await r.json(); await c.delete('./share-inbox');
+    history.replaceState(null,'',location.pathname+location.hash);
+    const texts = [data.text, data.title, ...(data.files||[])].filter(Boolean).join('\n');
+    return contactsFromText(texts);
+  }catch(e){ console.error(e); return null; }
 }
 
 /* ---------- ÖĞRENCİLER ---------- */
@@ -740,6 +865,7 @@ function sheetRegister(opts={}){
     return `
     <div class="sheet-h"><h2>${d.studentId?'Yeni kura devam':'Yeni kayıt'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <form class="stack" data-form="reg">
+      ${d.studentId ? '' : contactBox('reg')}
       ${d.studentId ? `<div class="hint">${esc(d.name)} için yeni kur açılıyor. Eğitmene ${X.kursOf(d.studentId).length+1}. kur için +${BONUS(X.kursOf(d.studentId).length+1)} TL devam primi yazılır.</div>` : `
       <div class="grid2">
         <label class="f">Ad soyad<input id="reg-name" name="name" required value="${esc(d.name)}"></label>
@@ -1388,6 +1514,13 @@ document.addEventListener('click', async e => {
       if(DEMO){ open(sheetCode(u, String(100000+Math.floor(Math.random()*900000)))); break; }
       const r = await callTeam({action:'create_code', user_id:id, reset: el.dataset.reset==='1'}); if(r.error){ toast(r.error); break; } open(sheetCode(u, r.code)); break; }
     case 'leadf': ui.leadFilter = el.dataset.k; render(); break;
+    case 'pickcontact': { try{
+        const kind = el.dataset.k; const form = el.closest('form');
+        const sel = await navigator.contacts.select(['name','tel'],{multiple:false}); if(!sel || !sel.length) break;
+        if(kind==='reg') collectReg(form, ui.draft.reg); else collectLeadDraft(form);
+        const p = sel[0]; applyContactTo(kind, {name:(p.name||[])[0]||'', phones:(p.tel||[]).map(t=>t.replace(/[^\d+]/g,'')), note:'', org:''}); render();
+      }catch(err){ toast('Rehber açılamadı'); } break; }
+    case 'sharedreg': case 'sharedlead': { const c = (ui.shared||[])[+el.dataset.i]; if(!c) break; const kind = a==='sharedreg'?'reg':'lead'; ui.draft = {}; if(kind==='reg'){ open(sheetRegister()); } else { open(sheetLead(null)); } applyContactTo(kind, c); render(); break; }
     case 'newlead': ui.draft = {}; open(sheetLead(null)); break;
     case 'lead': ui.draft = {}; open(sheetLead(id)); break;
     case 'dellead': await db.del('leads',id); close(); toast('Aday silindi'); break;
@@ -1439,6 +1572,10 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('change', async e => {
   const el = e.target; const a = el.dataset.change; if(!a) return;
+  if(a==='vcf'){ const f = el.files[0]; if(!f) return; const kind = el.dataset.k; const form = el.closest('form'); const txt = await f.text(); const list = contactsFromText(txt);
+    if(!list.length){ toast('Dosyada kişi bulunamadı'); return; }
+    if(kind==='reg') collectReg(form, ui.draft.reg); else collectLeadDraft(form);
+    applyContactTo(kind, list[0]); render(); return; }
   if(a==='rpdate'){ const r = rpRange(); r.preset = 'ozel'; if(el.value){ if(el.id==='rp-from') r.from = el.value; else r.to = el.value; } if(!r.granSet){ const n = daysBetween(r.from<r.to?r.from:r.to, r.from<r.to?r.to:r.from); r.gran = n<=45 ? 'gun' : n<=180 ? 'hafta' : 'ay'; } render(); return; }
   if(a==='who'){ ME = db.get('users', el.value); try{ localStorage.setItem(LS_KEY+'-me', ME.id); }catch(_){} location.hash = ''; ui.sheet = null; render(); return; }
   if(a==='leadimg'){
@@ -1536,7 +1673,7 @@ async function boot(){
     const ok = await local.load(); if(!ok || !D.users.length || !D.settings?.length || !D.tasks || !D.expenses) seed();
     let mid = null; try{ mid = localStorage.getItem(LS_KEY+'-me'); }catch(_){}
     ME = db.get('users', mid) || D.users[0];
-    render(); return;
+    render(); const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); } return;
   }
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
   const { data:{ session } } = await sb.auth.getSession();
@@ -1546,6 +1683,7 @@ async function boot(){
   if(ME?.role==='student'){ $('#app').innerHTML = `<main><div class="card">Öğrenci uygulaması yakında.</div></main>`; return; }
   if(!ME){ $('#app').innerHTML = `<main><div class="card">Bu hesap henüz ekibe eklenmemiş. Nurettin Bey'e haber verin.</div></main>`; return; }
   render();
+  const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); }
 }
 function loginView(mode){
   const act = mode==='act';
