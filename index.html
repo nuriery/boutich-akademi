@@ -188,11 +188,13 @@ const LS_KEY = 'boutich-akademi-demo-v1';
 
 const DEFAULT_SETTINGS = {id:'main', packages:{
   temel:{ad:'Temel Dikiş (1 kur)', fiyat:6000, kur:1},
+  '1ay':{ad:'Orta / İleri 1 aylık (1 kur)', fiyat:6000, kur:1},
   '3ay':{ad:'Orta / İleri 3 aylık (3 kur)', fiyat:15500, kur:3},
   '6ay':{ad:'Orta / İleri 6 aylık (6 kur)', fiyat:30000, kur:6},
 }, bonus2:200, bonus3:300, capacity:5, max_capacity:6};
 const SET = () => D.settings?.[0] || DEFAULT_SETTINGS;
-const PKG = new Proxy({}, {get:(_,k)=>SET().packages[k], ownKeys:()=>Reflect.ownKeys(SET().packages), getOwnPropertyDescriptor:(_,k)=>({enumerable:true,configurable:true,value:SET().packages[k]})});
+const pkgKeys = () => Object.keys(SET().packages).sort((a,b)=> (a==='temel'?-1:b==='temel'?1:0) || SET().packages[a].kur-SET().packages[b].kur);
+const PKG = new Proxy({}, {get:(_,k)=>SET().packages[k], ownKeys:()=>pkgKeys(), getOwnPropertyDescriptor:(_,k)=>({enumerable:true,configurable:true,value:SET().packages[k]})});
 const DERS_PER_KUR = 4;
 const SLOTS = ['10:00','12:30','15:00','17:30','20:00'];
 const GUN = ['','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
@@ -863,7 +865,7 @@ function sheetStudent(id){
           ${att.length?`<div class="small muted">${att.map(a=>`${fdate(a.date)} ${isMoved(a)?(a.link_id?'telafiye kaldı':'telafi bekliyor'):a.planned?(a.kind==='ek'?'hızlandırılmış planlı':'telafi planlı'):a.status==='var'?'✓':a.status==='telafi'?'telafi ✓':a.status==='ek'?'hızlandırılmış ✓':a.status==='izinli'?'haber verdi':a.kind?(a.kind==='ek'?'hızlandırılmışa gelmedi':'telafiye gelmedi'):'yok'}`).join(' · ')}</div>`:''}
           </div>${admin && !ki.complete?`<button class="btn sm ghost" data-act="movekur" data-id="${k.id}">Sınıf değiştir</button>`:''}</div>`; }).join('') || '<div class="empty">Kur yok.</div>'}
     </div></section>
-    <section class="card"><h3>Kayıtlar</h3><div class="list">${regs.map(r=>`<div class="item"><div class="grow"><div class="title">${esc(PKG[r.package]?.ad||r.package)}</div><div class="small muted">${fdate(r.created_at)} · ödenen ${tl(X.regPaid[r.id])}</div></div><span class="money">${tl(r.price)}</span></div>`).join('')}</div></section>
+    <section class="card"><h3>Kayıtlar</h3><div class="list">${regs.map(r=>`<div class="item" style="flex-wrap:wrap"><div class="grow"><div class="title">${esc(PKG[r.package]?.ad||r.package)}${r.status==='iptal'?' '+pill('İptal'):''}</div><div class="small muted">${fdate(r.created_at)} · ödenen ${tl(X.regPaid[r.id])}</div></div><span class="money">${tl(r.price)}</span>${admin && r.status!=='iptal'?`<button class="btn sm" data-act="editreg" data-id="${r.id}">Kaydı düzelt</button>`:''}</div>`).join('')}</div></section>
     <section class="card"><h3>Ödemeler</h3>${pays.length?`<div class="list">${pays.map(payRow).join('')}</div>`:'<div class="empty">Henüz ödeme yok.</div>'}</section>`;
   };
 }
@@ -875,7 +877,8 @@ function sheetRegister(opts={}){
   const d = ui.draft.reg ||= (()=>{ const l = opts.leadId ? db.get('leads',opts.leadId) : null; const st = opts.studentId ? db.get('students',opts.studentId) : null; const cls = st ? X.studentClass(st.id) : null;
     const pre = opts.classId ? db.get('classes',opts.classId) : null;
     if(pre) return {name:'',phone:'',branch_id:pre.branch_id,package:pre.level==='temel'?'temel':'3ay',price:null,class_id:pre.id,start_date:opts.date||'',from:opts.date||'',pay_amount:'',pay_method:'havale',notes:'',leadId:null,studentId:null};
-    return {name:l?.name||st?.name||'', phone:l?.phone||st?.phone||'', branch_id:l?.branch_id||st?.branch_id||D.branches[0].id, package:st?'3ay':(l?.interest&&l.interest!=='temel'?'3ay':'temel'), price:null, class_id:cls?.id||'', start_date:'', pay_amount:'', pay_method:'havale', notes:l?.notes||'', leadId:opts.leadId||null, studentId:opts.studentId||null}; })();
+    const lastK = st ? X.kursOf(st.id).slice().sort(by('start_date')).pop() : null; const contFrom = lastK && addDays(lastK.start_date,28) > today() ? addDays(lastK.start_date,28) : '';
+    return {from:contFrom, name:l?.name||st?.name||'', phone:l?.phone||st?.phone||'', branch_id:l?.branch_id||st?.branch_id||D.branches[0].id, package:st?'3ay':(l?.interest&&l.interest!=='temel'?'3ay':'temel'), price:null, class_id:cls?.id||'', start_date:'', pay_amount:'', pay_method:'havale', notes:l?.notes||'', leadId:opts.leadId||null, studentId:opts.studentId||null}; })();
   return () => {
     const P = PKG[d.package]; const price = d.price ?? P.fiyat;
     const classes = D.classes.filter(c=>c.active && c.branch_id===d.branch_id).sort((a,b)=>a.weekday-b.weekday || a.time.localeCompare(b.time));
@@ -927,6 +930,35 @@ function sheetEditStudent(id){
     <label class="f">Notlar<textarea id="stu-notes" name="notes">${esc(s.notes||'')}</textarea></label>
     <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${id}">Vazgeç</button></div>
   </form>`;
+}
+function regKurs(rid){ return D.kurs.filter(k=>k.registration_id===rid && k.status!=='iptal').sort((a,b)=>a.idx-b.idx); }
+function sheetEditReg(rid){
+  const r = db.get('registrations',rid); const ks = regKurs(rid); const k1 = ks[0];
+  const d = ui.draft.er ||= {package:r.package, price:r.price, class_id:k1?.class_id||'', start_date:k1?.start_date||''};
+  return () => {
+    const hasAtt = ks.some(k=>(X.attByKur[k.id]||[]).length);
+    const cls = db.get('classes',d.class_id); const st = db.get('students',r.student_id);
+    const classes = D.classes.filter(c=>c.active).sort((a,b)=>(a.branch_id===st.branch_id?0:1)-(b.branch_id===st.branch_id?0:1) || a.weekday-b.weekday || a.time.localeCompare(b.time));
+    return `<div class="sheet-h"><h2>Kaydı düzelt</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <form class="stack" data-form="editreg" data-id="${rid}">
+      <div class="small muted">${esc(st.name)} · ${fdate(r.created_at)} tarihli kayıt</div>
+      <div class="grid2">
+        <label class="f">Paket<select id="er-pkg" name="package" data-change="erf">${Object.entries(PKG).map(([k,v])=>`<option value="${k}" ${d.package===k?'selected':''}>${v.ad}</option>`).join('')}</select></label>
+        <label class="f">Ücret (TL)<input id="er-price" name="price" type="number" inputmode="numeric" value="${d.price}"></label>
+        <label class="f">Sınıf<select id="er-class" name="class_id" data-change="erf">${classes.map(c=>`<option value="${c.id}" ${d.class_id===c.id?'selected':''}>${esc(clsLabel(c))} · ${esc(usName(c.instructor_id))}</option>`).join('')}</select></label>
+        <label class="f">İlk ders tarihi<input id="er-start" name="start_date" type="date" value="${esc(d.start_date)}" ${hasAtt?'disabled':''}></label>
+      </div>
+      ${hasAtt?'<div class="small muted">Yoklama girildiği için ilk ders tarihi değiştirilemez. Sınıf değişikliği henüz bitmemiş kurlara uygulanır.</div>':''}
+      ${cls && d.start_date && !hasAtt && wday(d.start_date)!==cls.weekday ? `<div class="small" style="color:var(--bad)">İlk ders tarihi ${GUN[cls.weekday]} olmalı.</div>` : ''}
+      <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${r.student_id}">Vazgeç</button></div>
+      <div class="card stack" style="border-color:var(--bad)"><div class="small">Kayıt tamamen yanlışsa iptal edin. Kurları kapanır, borcu silinir. Alınan ödemeler silinmez, fazla ödeme olarak görünür.</div>
+        <div class="row"><button class="btn sm ghost danger" type="button" data-act="cancelreg" data-id="${rid}">Kaydı iptal et</button></div></div>
+    </form>`;
+  };
+}
+async function renumberKurs(sid){
+  const ks = D.kurs.filter(k=>k.student_id===sid && k.status!=='iptal').sort((a,b)=>a.start_date.localeCompare(b.start_date) || a.idx-b.idx);
+  for(let i=0;i<ks.length;i++) if(ks[i].seq!==i+1) await db.upd('kurs',ks[i].id,{seq:i+1});
 }
 function sheetMoveKur(kid){
   const k = db.get('kurs',kid);
@@ -1687,6 +1719,11 @@ document.addEventListener('click', async e => {
     case 'student': ui.draft = {}; open(sheetStudent(id)); break;
     case 'editstu': open(sheetEditStudent(id)); break;
     case 'movekur': open(sheetMoveKur(id)); break;
+    case 'editreg': ui.draft = {}; open(sheetEditReg(id)); break;
+    case 'cancelreg': { const r = db.get('registrations',id); const ks = regKurs(id); const att = ks.filter(k=>(X.attByKur[k.id]||[]).length).length;
+      if(!confirm(`${stName(r.student_id)} için bu kayıt iptal edilsin mi?${att?` Bu kayda ait ${att} kurda yoklama var, o dersler de sayılmaz.`:''}`)) break;
+      await db.upd('registrations',id,{status:'iptal'}); for(const k of ks) await db.upd('kurs',k.id,{status:'iptal'}); await renumberKurs(r.student_id);
+      ui.draft = {}; open(sheetStudent(r.student_id)); toast('Kayıt iptal edildi'); break; }
     case 'newpay': ui.draft = {}; open(sheetPay(id)); break;
     case 'payt': ui.payTab = el.dataset.k; render(); break;
     case 'day': ui.day = +el.dataset.n===0 ? today() : addDays(ui.day, +el.dataset.n); render(); break;
@@ -1760,6 +1797,10 @@ document.addEventListener('change', async e => {
     return;
   }
   if(a==='leadraw'){ const form = el.closest('form'); const draft = collectLeadDraft(form); const got = extractLead(el.value); ['name','phone','branch_id'].forEach(k=>{ if(!draft[k] && got[k]) draft[k] = got[k]; }); render(); return; }
+  if(a==='erf'){ const d = ui.draft.er; const fd = new FormData(el.closest('form')); for(const [k,v] of fd) d[k]=v;
+    if(el.name==='package'){ d.price = PKG[d.package].fiyat; }
+    if(el.name==='class_id' && d.start_date){ const c = db.get('classes',d.class_id); let x = d.start_date; for(let i=0;i<7 && wday(x)!==c.weekday;i++) x = addDays(x,1); d.start_date = x; }
+    render(); return; }
   if(a==='regf'){ const d = ui.draft.reg; const f = el.closest('form'); collectReg(f,d); if(el.name==='package') d.price = null; if(el.name==='branch_id') d.class_id=''; if(el.name==='class_id') d.start_date=''; render(); return; }
   if(a==='payf'){ const d = ui.draft.pay; const fd = new FormData(el.closest('form')); for(const [k,v] of fd) d[k]=v; render(); return; }
   if(a==='txpick'){ if(el.value){ await matchTx(db.get('bank_txs',el.dataset.id), el.value); render(); toast('Ödeme öğrenciye işlendi'); } return; }
@@ -1808,6 +1849,26 @@ document.addEventListener('submit', async e => {
     if(+d.pay_amount>0) await db.ins('payments',{student_id:st.id,registration_id:reg.id,amount:+d.pay_amount,date:today(),method:d.pay_method,holder_id:d.pay_method==='elden'?ME.id:null,handed:d.pay_method==='elden'?(isAdmin()?'onaylandi':'yok'):null,note:'Kayıtta alındı',by:ME.id});
     if(d.leadId) await db.upd('leads',d.leadId,{status:'kayit',student_id:st.id});
     ui.draft = {}; open(sheetStudent(st.id)); toast('Kayıt tamamlandı. Sınıfın WhatsApp grubuna eklemeyi unutmayın.');
+  }
+  if(kind==='editreg'){
+    const r = db.get('registrations',id); const ks = regKurs(id); const d = ui.draft.er; for(const [k,v] of fd) d[k]=v;
+    const hasAtt = ks.some(k=>(X.attByKur[k.id]||[]).length);
+    const P = PKG[d.package]; const price = +d.price; if(!(price>=0)){ toast('Ücret yazın'); return; }
+    const c = db.get('classes',d.class_id); if(!c){ toast('Sınıf seçin'); return; }
+    const start = hasAtt ? ks[0].start_date : d.start_date;
+    if(!hasAtt && wday(start)!==c.weekday){ toast(`İlk ders tarihi ${GUN[c.weekday]} olmalı`); return; }
+    const n = P.kur;
+    // azalan kurlar: yoklaması olan kur kapatılamaz
+    const drop = ks.filter(k=>k.idx>n);
+    if(drop.some(k=>(X.attByKur[k.id]||[]).length)){ toast(`Bu kayıtta ${ks.length} kurdan yoklaması olan var, ${n} kura düşürülemez`); return; }
+    const moving = ks.filter(k=>k.idx<=n && !X.kur[k.id].complete && k.class_id!==c.id);
+    if(moving.length){ const pk = peakLoad(c.id, start>today()?start:today(), n*DERS_PER_KUR); if(pk.n>=maxCap()){ toast(`${fdate(pk.week)} haftasında bu sınıfta ${pk.n} kişi var, daha fazla alınamaz`); return; } }
+    await db.upd('registrations',id,{package:d.package, price, kur_count:n});
+    for(const k of drop) await db.upd('kurs',k.id,{status:'iptal'});
+    for(const k of ks.filter(k=>k.idx<=n)){ const ch = {}; if(!X.kur[k.id].complete && k.class_id!==c.id) ch.class_id = c.id; if(!hasAtt){ const sd = addDays(start,28*(k.idx-1)); if(sd!==k.start_date) ch.start_date = sd; } if(Object.keys(ch).length) await db.upd('kurs',k.id,ch); }
+    for(let i=ks.filter(k=>k.idx<=n).length+1;i<=n;i++) await db.ins('kurs',{registration_id:id,student_id:r.student_id,class_id:c.id,seq:999,idx:i,start_date:addDays(start,28*(i-1)),status:'aktif'});
+    await renumberKurs(r.student_id);
+    ui.draft = {}; open(sheetStudent(r.student_id)); toast('Kayıt düzeltildi');
   }
   if(kind==='stu'){ await db.upd('students',id,{name:fd.get('name').trim(),phone:fd.get('phone').replace(/\s/g,''),payer_names:fd.get('payer_names'),branch_id:fd.get('branch_id'),notes:fd.get('notes')}); open(sheetStudent(id)); toast('Kaydedildi'); }
   if(kind==='movekur'){ const k = db.get('kurs',id); const to = fd.get('class_id'); if(to!==k.class_id && classLoad(to, k.start_date>today()?k.start_date:today())>=maxCap()){ toast(`Bu sınıfta ${maxCap()} kişi var, daha fazla alınamaz`); return; } const targets = fd.get('later') ? D.kurs.filter(x=>x.registration_id===k.registration_id && x.idx>=k.idx) : [k]; for(const x of targets) await db.upd('kurs',x.id,{class_id:to}); open(sheetStudent(k.student_id)); toast('Sınıf değişti'); }
