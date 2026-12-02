@@ -1901,6 +1901,28 @@ function sheetPassword(){
   <form class="stack" data-form="password"><label class="f">Yeni şifre (en az 6 karakter)<input id="pw-new" name="password" type="password" minlength="6" required autocomplete="new-password"></label><div class="row"><button class="btn pri" type="submit">Kaydet</button></div></form>`;
 }
 boot();
+
+/* ---------- TELEFONA YÜKLE ---------- */
+(function(){
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if(standalone() || DEMO) return;
+  let dismissed = false; try{ dismissed = localStorage.getItem('instHide')==='1'; }catch(e){}
+  if(dismissed) return;
+  let prompt = null;
+  const bar = document.createElement('div'); bar.id = 'instbar'; bar.setAttribute('role','region'); bar.setAttribute('aria-label','Uygulamayı yükle');
+  bar.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:200;background:#002111;color:#fff;border-radius:14px;padding:10px 12px;display:none;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:.92rem;max-width:520px;margin:0 auto';
+  document.body.appendChild(bar);
+  const hide = () => { bar.style.display='none'; try{ localStorage.setItem('instHide','1'); }catch(e){} };
+  const show = (html) => { bar.innerHTML = `<div style="flex:1">${html}</div><button id="inst-x" aria-label="Kapat" style="background:none;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:4px 6px">×</button>`; bar.style.display='flex'; bar.querySelector('#inst-x').onclick = hide;
+    const go = bar.querySelector('#inst-go'); if(go) go.onclick = async () => { if(!prompt) return; prompt.prompt(); const r = await prompt.userChoice.catch(()=>({})); prompt = null; if(r && r.outcome==='accepted') bar.style.display='none'; }; };
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e;
+    show(`<b>Boutich Akademi'yi telefona yükleyin</b><div style="opacity:.8;font-size:.85em">Ana ekranda uygulama olarak açılır.</div><button id="inst-go" style="margin-top:8px;background:#EFBC56;color:#002111;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer">Telefona yükle</button>`); });
+  addEventListener('appinstalled', () => { bar.style.display='none'; });
+  setTimeout(() => { if(prompt || bar.style.display==='flex') return;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    show(ios ? `<b>Telefona yüklemek için</b><div style="opacity:.85;font-size:.88em">Safari'de alttaki Paylaş düğmesine, sonra "Ana Ekrana Ekle"ye dokunun.</div>`
+             : `<b>Telefona yüklemek için</b><div style="opacity:.85;font-size:.88em">Bu sayfayı <b>Chrome</b> uygulamasında açın (WhatsApp veya başka uygulamanın içinden değil). Sonra sağ üstteki üç noktaya (⋮), ardından "Ana ekrana ekle"ye dokunun.</div>`); }, 4000);
+})();
 </script>
 
 </body>
