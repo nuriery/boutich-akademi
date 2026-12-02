@@ -786,7 +786,7 @@ function contactBox(kind){
       ${canPick?`<button class="btn sm" type="button" data-act="pickcontact" data-k="${kind}">${ic('users',16)} Rehberden seç</button>`:''}
       <label class="btn sm ghost" style="cursor:pointer">Kişi kartı yükle (.vcf)<input type="file" accept=".vcf,text/vcard,text/x-vcard" data-change="vcf" data-k="${kind}" style="display:none"></label>
     </div>
-    <div class="small ${ui.draft.contactMsg?'':'muted'}" style="${ui.draft.contactMsg?'color:var(--accent)':''}">${esc(ui.draft.contactMsg || (canPick?'Rehberdeki kişiyi seçin ya da rehberden "Paylaş > Boutich Akademi" deyin.':'Rehberde kişiyi "Paylaş > Dosyalara kaydet" deyip buradan seçebilirsiniz.'))}</div>
+    <div class="small ${ui.draft.contactMsg?'':'muted'}" style="${ui.draft.contactMsg?'color:var(--accent)':''}">${esc(ui.draft.contactMsg || (canPick?'"Rehberden seç" sadece isim ve telefonu alır. Gün, saat, not ve eğitmen için Kişiler uygulamasından "Paylaş > Boutich Akademi" kullanın.':'Rehberde kişiyi "Paylaş > Dosyalara kaydet" deyip buradan seçebilirsiniz.'))}</div>
   </div>`;
 }
 function shareRawBox(open){ return ui.shareRaw ? `<details ${open?'open':''} class="small"><summary>Gelen ham bilgi (sorun olursa ekran görüntüsünü gönderin)</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:.75rem;max-height:40vh;overflow:auto">${esc(ui.shareRaw)}</pre></details>` : ''; }
@@ -1673,10 +1673,10 @@ document.addEventListener('click', async e => {
     case 'leadf': ui.leadFilter = el.dataset.k; render(); break;
     case 'pickcontact': { try{
         const kind = el.dataset.k; const form = el.closest('form');
+        if(form){ if(kind==='reg') collectReg(form, ui.draft.reg ||= {}); else collectLeadDraft(form); }
         const sel = await navigator.contacts.select(['name','tel'],{multiple:false}); if(!sel || !sel.length) break;
-        if(kind==='reg') collectReg(form, ui.draft.reg); else collectLeadDraft(form);
-        const p = sel[0]; applyContactTo(kind, {name:(p.name||[])[0]||'', phones:(p.tel||[]).map(t=>t.replace(/[^\d+]/g,'')), note:'', org:''}); render();
-      }catch(err){ toast('Rehber açılamadı'); } break; }
+        const p = sel[0]; if(!(p.name||[])[0] && !(p.tel||[]).length){ toast('Rehberden isim ve telefon gelmedi'); break; } applyContactTo(kind, {name:(p.name||[])[0]||'', phones:(p.tel||[]).map(t=>t.replace(/[^\d+]/g,'')), note:'', org:''}); render();
+      }catch(err){ console.error(err); toast('Rehber açılamadı: '+err.message); } break; }
     case 'sharedreg': case 'sharedlead': { const c = (ui.shared||[])[+el.dataset.i]; if(!c) break; const kind = a==='sharedreg'?'reg':'lead'; ui.draft = {}; if(kind==='reg'){ open(sheetRegister()); } else { open(sheetLead(null)); } applyContactTo(kind, c); render(); break; }
     case 'newlead': ui.draft = {}; open(sheetLead(null)); break;
     case 'lead': ui.draft = {}; open(sheetLead(id)); break;
