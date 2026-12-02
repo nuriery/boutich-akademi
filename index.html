@@ -789,6 +789,7 @@ function contactBox(kind){
     <div class="small ${ui.draft.contactMsg?'':'muted'}" style="${ui.draft.contactMsg?'color:var(--accent)':''}">${esc(ui.draft.contactMsg || (canPick?'Rehberdeki kişiyi seçin ya da rehberden "Paylaş > Boutich Akademi" deyin.':'Rehberde kişiyi "Paylaş > Dosyalara kaydet" deyip buradan seçebilirsiniz.'))}</div>
   </div>`;
 }
+function shareRawBox(open){ return ui.shareRaw ? `<details ${open?'open':''} class="small"><summary>Gelen ham bilgi (sorun olursa ekran görüntüsünü gönderin)</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:.75rem;max-height:40vh;overflow:auto">${esc(ui.shareRaw)}</pre></details>` : ''; }
 function sheetShared(list){
   return () => `<div class="sheet-h"><h2>Rehberden gelen kişi</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
   ${list.length ? list.map((c,i)=>{ const g = guessContact(c); const cl = g.class_id ? db.get('classes',g.class_id) : null; return `<div class="card stack">
@@ -800,7 +801,8 @@ function sheetShared(list){
     <div class="row">${g.isLead
       ? `<button class="btn pri" data-act="sharedlead" data-i="${i}">Aday olarak ekle</button><button class="btn" data-act="sharedreg" data-i="${i}">Öğrenci kaydı yap</button>`
       : `<button class="btn pri" data-act="sharedreg" data-i="${i}">Öğrenci kaydı yap</button><button class="btn" data-act="sharedlead" data-i="${i}">Aday olarak ekle</button>`}</div>
-  </div>`; }).join('') : '<div class="empty">Paylaşılan kişide isim ya da telefon bulunamadı.</div>'}`;
+  </div>`; }).join('') : '<div class="empty">Paylaşılan kişide isim ya da telefon bulunamadı.</div>'}
+  ${shareRawBox(!list.length)}`;
 }
 async function readShareInbox(){
   if(!/[?&]share=1/.test(location.search) || !('caches' in window)) return null;
@@ -810,9 +812,11 @@ async function readShareInbox(){
     if(!r){ toast('Paylaşılan kişi bulunamadı, tekrar paylaşın'); return null; }
     let data = await r.json(); await c.delete('./share-inbox');
     const list = Array.isArray(data) ? data : [data]; const out = [];
+    ui.shareRaw = list.map(d=>`Başlık: ${d.title||'-'}\nMetin: ${d.text||'-'}\nAdres: ${d.url||'-'}\nDosya sayısı: ${(d.files||[]).length}\n${(d.files||[]).map(f=>String(f).slice(0,600)).join('\n---\n')}`).join('\n=====\n');
     for(const d of list){ const files = (d.files||[]).filter(Boolean); if(files.length) files.forEach(f=>out.push(...contactsFromText(f))); else out.push(...contactsFromText([d.text, d.title].filter(Boolean).join('\n'))); }
+    if(!out.length || out.every(c=>!c.name && !c.phones.length)){ ui.shared = []; ui.draft = {}; open(sheetShared([])); return null; }
     return out;
-  }catch(e){ console.error(e); return null; }
+  }catch(e){ console.error(e); ui.shareRaw = 'Hata: '+e.message; open(sheetShared([])); return null; }
 }
 
 /* ---------- ÖĞRENCİLER ---------- */
