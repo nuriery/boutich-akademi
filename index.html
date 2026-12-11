@@ -1184,7 +1184,7 @@ function sheetClassWeek(cid, date){
       const tag = m.guest ? pill(m.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc') : k && k.start_date>=W && k.start_date<=addDays(W,6) ? pill(k.seq>1?'Bu hafta devam ediyor':'Bu hafta başlıyor','ok') : k && k.start_date>addDays(W,6) ? pill('Erken kayıt') : '';
       return `<div class="item tap" data-act="student" data-id="${m.sid}" style="flex-wrap:wrap"><div class="grow" style="min-width:170px"><div class="title">${esc(stName(m.sid))}</div><div class="small muted">${k?`${k.seq}. kur · ${ki?ki.lessons:0}/${DERS_PER_KUR} ders · başlangıç ${fdate(k.start_date)}`:''}${m.guest?` · ${fdate(m.guest.date)}`:''}</div></div><div class="row" style="gap:6px">${tag}${bal>0?pill('Borç '+tl(bal),'bad'):''}</div></div>`; };
     return `<div class="sheet-h"><h2>${GUN[c.weekday]} ${c.time} · ${esc(brName(c.branch_id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
-    <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: <b>${esc(usName(c.instructor_id))}</b></span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
+    <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isBoss()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
     <div class="row" style="gap:8px;align-items:center"><span class="pill ${n>=maxCap()?'bad':n>=c.capacity?'warn':'ok'}" style="font-size:.95rem;padding:5px 12px">${n}/${c.capacity} öğrenci</span>${!c.active?pill('Pasif'):''}</div>
     <section class="card">${n?`<div class="list">${M.map(row).join('')}</div>`:'<div class="empty">Bu hafta bu sınıfta öğrenci yok.</div>'}</section>
     <div class="row">${c.active && n<maxCap() ? `<button class="btn pri" data-act="gridpick" data-id="${cid}" data-d="${past?'':date}">+ Bu sınıfa öğrenci ekle</button>` : c.active && n>=maxCap() ? '<span class="small" style="color:var(--bad)">Sınıf bu hafta tamamen dolu.</span>' : ''}${isAdmin()?`<button class="btn" data-act="editclass" data-id="${cid}">Sınıfı düzenle</button>`:''}</div>`;
@@ -1650,6 +1650,30 @@ function loginBtn(u){
   if(u.id===ME?.id) return '';
   return u.auth_id ? `<button class="btn sm ghost" data-act="gencode" data-id="${u.id}" data-reset="1" title="Şifresini unuttuysa">Yeniden kod</button>` : `<button class="btn sm" data-act="gencode" data-id="${u.id}">Giriş kodu ver</button>`;
 }
+function sheetInstructor(id){
+  return () => {
+    const u = db.get('users',id); if(!u) return '';
+    const W = monday(today()); const boss = isBoss();
+    const cls = D.classes.filter(c=>c.instructor_id===id).sort((a,b)=>(b.active-a.active) || a.branch_id.localeCompare(b.branch_id) || a.weekday-b.weekday || a.time.localeCompare(b.time));
+    const stu = new Map(); for(const c of cls.filter(c=>c.active)) for(const [sid,v] of occIds(c.id, W)) if(!stu.has(sid)) stu.set(sid, {...v, c});
+    const S = [...stu.entries()].sort((a,b)=>stName(a[0]).localeCompare(stName(b[0]),'tr'));
+    const att = D.attendance.filter(a=>cls.some(c=>c.id===a.class_id) && a.date>=addDays(today(),-90) && a.date<=today() && !a.planned && ['var','telafi','ek','yok'].includes(a.status));
+    const rate = att.length ? Math.round(100*att.filter(a=>a.status!=='yok').length/att.length) : null;
+    const done = Object.values(X.kur).filter(ki=>ki.complete && kurIns(ki)===id).length;
+    const h = boss ? hakedisFor(u, month(today())) : null;
+    const clsRow = c => { const n = c.active ? occ(c.id, W) : 0; return `<div class="item tap" data-act="griddetail" data-id="${c.id}" data-d="${(()=>{ let x = today(); while(wday(x)!==c.weekday) x = addDays(x,1); return x; })()}"><span class="slot" style="width:52px">${c.time}</span><div class="grow"><div class="title">${esc(brName(c.branch_id))} · ${GUN[c.weekday]}</div><div class="small muted">${LEVEL[c.level]||''}</div></div>${c.active?`<span class="pill ${n>=maxCap()?'bad':n>=c.capacity?'warn':n?'ok':''}">${n}/${c.capacity}</span>`:pill('Pasif')}</div>`; };
+    const stuRow = ([sid,v]) => { const k = v.k; const ki = k && X.kur[k.id]; return `<div class="item tap" data-act="student" data-id="${sid}"><div class="grow"><div class="title">${esc(stName(sid))}</div><div class="small muted">${esc(GUN[v.c.weekday]+' '+v.c.time+' · '+brName(v.c.branch_id))}${k?` · ${k.seq}. kur · ${ki?ki.lessons:0}/${DERS_PER_KUR} ders`:''}</div></div>${v.guest?pill(v.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc'):''}</div>`; };
+    return `<div class="sheet-h"><h2>${esc(u.name)}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">${esc(phoneFmt(u.phone)||'')}${u.phone&&u.email?' · ':''}${esc(u.email||'')}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      ${pill(cls.filter(c=>c.active).length+' aktif sınıf','acc')} ${pill(S.length+' öğrenci (bu hafta)','ok')} ${rate!=null?pill('Katılım %'+rate+' (son 3 ay)'):''} ${pill(done+' tamamlanan kur')}
+    </div>
+    <div class="small">${PAYTYPE[u.pay_type]||''}: <b>${tl(u.pay_type==='per_student'?u.fee_per_student:u.monthly_fee)}</b>${h?` · Bu ay hakediş: <b>${tl(h.total)}</b>`:''}</div>
+    <section class="card"><h3>Sınıfları</h3>${cls.length?`<div class="list">${cls.map(clsRow).join('')}</div>`:'<div class="empty">Sınıfı yok.</div>'}</section>
+    <section class="card"><h3>Öğrencileri</h3>${S.length?`<div class="list">${S.map(stuRow).join('')}</div>`:'<div class="empty">Bu hafta öğrencisi yok.</div>'}</section>
+    <div class="row">${isAdmin()?`<button class="btn" data-act="edituserform" data-id="${id}">Bilgilerini düzenle</button>`:''}${loginBtn(u)}</div>`;
+  };
+}
 function sheetUser(id){
   const u = id ? db.get('users',id) : {name:'',phone:'',role:'instructor',pay_type:'per_student',fee_per_student:1500,monthly_fee:0,active:true};
   return () => `
@@ -1792,7 +1816,8 @@ document.addEventListener('click', async e => {
     case 'taskt': ui.taskTab = el.dataset.k; render(); break;
     case 'taskdone': await db.upd('tasks',id,{status:'tamam',done_at:today(),done_by:ME.id}); render(); toast('Tamamlandı olarak işaretlendi'); break;
     case 'taskopen': await db.upd('tasks',id,{status:'acik'}); render(); break;
-    case 'edituser': open(sheetUser(id)); break;
+    case 'edituser': open(sheetInstructor(id)); break;
+    case 'edituserform': open(sheetUser(id)); break;
   }
   }catch(err){ console.error(err); }
 });
