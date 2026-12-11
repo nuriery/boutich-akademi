@@ -391,7 +391,7 @@ function derive(){
   for(const k of D.kurs) if(k.status!=='iptal') (kursBy[k.student_id] ||= []).push(k);
   for(const s in kursBy){ const ks = kursBy[s].sort((a,b)=>a.seq-b.seq); X.curKur[s] = ks.find(k=>X.kur[k.id].lessons<DERS_PER_KUR) || null; X[s+'_all'] = ks; }
   X.kursOf = s => X[s+'_all'] || [];
-  X.balance = s => sum(D.registrations.filter(r=>r.student_id===s && r.status!=='iptal'), r=>r.price - X.regPaid[r.id]);
+  X.balance = s => sum(D.registrations.filter(r=>r.student_id===s && r.status!=='iptal'), r=>r.price - X.regPaid[r.id]) - sum(D.registrations.filter(r=>r.student_id===s && r.status==='iptal'), r=>X.regPaid[r.id]||0);
   X.studentClass = s => { const k = X.curKur[s]; return k ? db.get('classes',k.class_id) : null; };
   return X;
 }
@@ -402,7 +402,7 @@ function roster(classId, date){
   const rows = [];
   const seen = new Set();
   for(const a of D.attendance.filter(a=>a.class_id===classId && a.date===date)){
-    const k = db.get('kurs',a.kur_id); if(!k) continue;
+    const k = db.get('kurs',a.kur_id); if(!k || k.status==='iptal') continue;
     rows.push({k, att:a, guest: k.class_id!==classId}); seen.add(a.student_id);
   }
   for(const s in X.curKur){
@@ -836,7 +836,7 @@ function studentRow(s){
   const ki = k ? X.kur[k.id] : null;
   return `<div class="item tap" data-act="student" data-id="${s.id}">
     <div class="grow"><div class="title">${esc(s.name)}</div><div class="small muted">${c?esc(clsLabel(c))+' · '+esc(usName(c.instructor_id)):'Aktif kuru yok'}</div></div>
-    <div class="stack" style="align-items:flex-end;gap:4px">${k?`<span class="row" style="gap:6px"><span class="small muted">${k.seq}. kur</span>${stitches(ki.lessons)}</span>`:pill('Bitti')}${bal>0?`<span class="money small" style="color:var(--bad)">${tl(bal)} borç</span>`:pill('Ödeme tamam','ok')}</div>
+    <div class="stack" style="align-items:flex-end;gap:4px">${k?`<span class="row" style="gap:6px"><span class="small muted">${k.seq}. kur</span>${stitches(ki.lessons)}</span>`:pill('Bitti')}${bal>0?`<span class="money small" style="color:var(--bad)">${tl(bal)} borç</span>`:bal<0?pill('Fazla ödeme '+tl(-bal),'warn'):pill('Ödeme tamam','ok')}</div>
   </div>`;
 }
 function sheetStudent(id){
@@ -852,7 +852,7 @@ function sheetStudent(id){
     <div class="row small muted num">${esc(phoneFmt(s.phone))} · ${esc(brName(s.branch_id))}${s.payer_names?` · Havale adı: ${esc(s.payer_names)}`:''}</div>
     ${s.notes?`<div class="hint">${esc(s.notes)}</div>`:''}
     <div class="row">
-      <span class="pill ${bal>0?'bad':'ok'}" style="font-size:.9rem;padding:5px 12px">${bal>0?'Kalan borç '+tl(bal):'Ödemesi tamam'}</span>
+      <span class="pill ${bal>0?'bad':bal<0?'warn':'ok'}" style="font-size:.9rem;padding:5px 12px">${bal>0?'Kalan borç '+tl(bal):bal<0?'Fazla ödeme '+tl(-bal):'Ödemesi tamam'}</span>
       <button class="btn sm pri" data-act="newpay" data-id="${id}">+ Ödeme</button>
       ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>`:''}
     </div>
@@ -953,10 +953,18 @@ function sheetEditReg(rid){
       ${hasAtt?'<div class="small muted">Yoklama girildiği için ilk ders tarihi değiştirilemez. Sınıf değişikliği henüz bitmemiş kurlara uygulanır.</div>':''}
       ${cls && d.start_date && !hasAtt && wday(d.start_date)!==cls.weekday ? `<div class="small" style="color:var(--bad)">İlk ders tarihi ${GUN[cls.weekday]} olmalı.</div>` : ''}
       <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${r.student_id}">Vazgeç</button></div>
-      <div class="card stack" style="border-color:var(--bad)"><div class="small">Kayıt tamamen yanlışsa iptal edin. Kurları kapanır, borcu silinir. Alınan ödemeler silinmez, fazla ödeme olarak görünür.</div>
+      <div class="card stack" style="border-color:var(--bad)"><div class="small">Kayıt tamamen yanlışsa iptal edin. Kurları kapanır, borcu silinir. Alınan ödemeler silinmez: öğrencinin başka kaydı varsa ona aktarılır, yoksa fazla ödeme olarak görünür ve yeni kayıt açılınca ona sayılır.</div>
         <div class="row"><button class="btn sm ghost danger" type="button" data-act="cancelreg" data-id="${rid}">Kaydı iptal et</button></div></div>
     </form>`;
   };
+}
+async function movePaysFromCancelled(sid){
+  // iptal edilen kayda yapılmış ödemeleri öğrencinin açık kaydına aktar (borç/hakediş hesabı tutarlı kalsın)
+  const act = D.registrations.filter(r=>r.student_id===sid && r.status!=='iptal').sort(by('created_at')); if(!act.length) return 0;
+  const target = act.find(r=>r.price > (X.regPaid[r.id]||0)) || act[act.length-1];
+  const ps = D.payments.filter(p=>p.student_id===sid && db.get('registrations',p.registration_id)?.status==='iptal');
+  for(const p of ps) await db.upd('payments',p.id,{registration_id:target.id});
+  return ps.length;
 }
 async function renumberKurs(sid){
   const ks = D.kurs.filter(k=>k.student_id===sid && k.status!=='iptal').sort((a,b)=>a.start_date.localeCompare(b.start_date) || a.idx-b.idx);
@@ -1765,8 +1773,8 @@ document.addEventListener('click', async e => {
     case 'editreg': ui.draft = {}; open(sheetEditReg(id)); break;
     case 'cancelreg': { const r = db.get('registrations',id); const ks = regKurs(id); const att = ks.filter(k=>(X.attByKur[k.id]||[]).length).length;
       if(!confirm(`${stName(r.student_id)} için bu kayıt iptal edilsin mi?${att?` Bu kayda ait ${att} kurda yoklama var, o dersler de sayılmaz.`:''}`)) break;
-      await db.upd('registrations',id,{status:'iptal'}); for(const k of ks) await db.upd('kurs',k.id,{status:'iptal'}); await renumberKurs(r.student_id);
-      ui.draft = {}; open(sheetStudent(r.student_id)); toast('Kayıt iptal edildi'); break; }
+      await db.upd('registrations',id,{status:'iptal'}); for(const k of ks) await db.upd('kurs',k.id,{status:'iptal'}); await renumberKurs(r.student_id); X = derive(); const mv = await movePaysFromCancelled(r.student_id);
+      ui.draft = {}; open(sheetStudent(r.student_id)); toast(mv ? 'Kayıt iptal edildi, ödemeleri diğer kaydına aktarıldı' : 'Kayıt iptal edildi'); break; }
     case 'newpay': ui.draft = {}; open(sheetPay(id)); break;
     case 'payt': ui.payTab = el.dataset.k; render(); break;
     case 'day': ui.day = +el.dataset.n===0 ? today() : addDays(ui.day, +el.dataset.n); render(); break;
@@ -1893,6 +1901,7 @@ document.addEventListener('submit', async e => {
     for(let i=1;i<=P.kur;i++) await db.ins('kurs',{registration_id:reg.id,student_id:st.id,class_id:d.class_id,seq:prev+i,idx:i,start_date:addDays(start,28*(i-1)),status:'aktif'});
     if(+d.pay_amount>0) await db.ins('payments',{student_id:st.id,registration_id:reg.id,amount:+d.pay_amount,date:today(),method:d.pay_method,holder_id:d.pay_method==='elden'?ME.id:null,handed:d.pay_method==='elden'?(isAdmin()?'onaylandi':'yok'):null,note:'Kayıtta alındı',by:ME.id});
     if(d.leadId) await db.upd('leads',d.leadId,{status:'kayit',student_id:st.id});
+    X = derive(); await movePaysFromCancelled(st.id);
     ui.draft = {}; open(sheetStudent(st.id)); toast('Kayıt tamamlandı. Sınıfın WhatsApp grubuna eklemeyi unutmayın.');
   }
   if(kind==='editreg'){
@@ -1949,6 +1958,7 @@ document.addEventListener('submit', async e => {
   }
   }catch(err){ console.error(err); }
 });
+setInterval(async ()=>{ if(!DEMO && document.visibilityState==='visible' && ME && !ui.sheet && !document.activeElement?.matches('input,textarea,select')){ try{ await remote.load(); render(); }catch(_){} } }, 60000);   // diğer kullanıcıların girdikleri dakikada bir gelsin
 document.addEventListener('visibilitychange', async ()=>{ if(!DEMO && document.visibilityState==='visible' && ME && !ui.sheet){ try{ await remote.load(); render(); }catch(_){} } });
 window.addEventListener('hashchange', ()=>{ ui.sheet = null; render(); window.scrollTo(0,0); });
 
