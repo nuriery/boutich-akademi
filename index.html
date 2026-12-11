@@ -516,10 +516,10 @@ const ui = { sheet:null, leadFilter:'aktif', stuQ:'', payTab:'borc', bankTab:'be
 const ROLE = {admin:'Yönetici', staff:'Kayıt takip sorumlusu', instructor:'Eğitmen'};
 const isAdmin = () => ME?.role==='admin' || ME?.role==='staff';   // ofis ekranlarını görür
 const isBoss = () => ME?.role==='admin';                          // para, hakediş, ayarlar
-const BOSS_ONLY = ['raporlar','hakedis','gelirgider','ekip','ayarlar'];
+const BOSS_ONLY = ['raporlar','hakedis','gelirgider','ekip','ayarlar','gecmis'];
 const ROUTES_ADMIN = [
   ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
-  ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['raporlar','Raporlar','trend'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['ayarlar','Ayarlar','gear'],
+  ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['raporlar','Raporlar','trend'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['gecmis','Hareket geçmişi','task'],['ayarlar','Ayarlar','gear'],
 ];
 const ROUTES_INS = [['dersler','Derslerim','check'],['ogrencilerim','Öğrencilerim','users'],['kasam','Kasam','cash'],['gorevler','Görev / Talep','task']];
 const TAB_ADMIN = ['ozet','adaylar','ogrenciler','odemeler','menu'];
@@ -564,7 +564,7 @@ function render(){
   if(!ui.sheet && ui.focus) setFocus(null);
   X = derive();
   const r = route(); const list = myRoutes(); const b = badges();
-  const views = {raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
+  const views = {gecmis:vGecmis, raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
   const tabs = isAdmin() ? TAB_ADMIN.map(k=> k==='menu' ? ['menu','Diğer','menu'] : list.find(x=>x[0]===k)) : list;
   const extraDot = isAdmin() ? (b.banka + b.kasa + b.gorevler) : 0;
   $('#app').innerHTML = `
@@ -865,7 +865,7 @@ function sheetStudent(id){
     <div class="row">
       <span class="pill ${bal>0?'bad':bal<0?'warn':'ok'}" style="font-size:.9rem;padding:5px 12px">${bal>0?'Kalan borç '+tl(bal):bal<0?'Fazla ödeme '+tl(-bal):'Ödemesi tamam'}</span>
       <button class="btn sm pri" data-act="newpay" data-id="${id}">+ Ödeme</button>
-      ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>`:''}
+      ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>`:''}${isBoss()?`<button class="btn sm ghost" data-act="stulog" data-id="${id}">Geçmiş</button>`:''}
     </div>
     <section class="card"><h3>Kurlar</h3><div class="list">
       ${ks.map(k=>{ const ki = X.kur[k.id]; const c = db.get('classes',k.class_id); const att = (X.attByKur[k.id]||[]);
@@ -1731,6 +1731,85 @@ function vOgrencilerim(){
   <section class="card">${S.length?`<div class="list">${S.map(studentRow).join('')}</div>`:'<div class="empty">Aktif öğrenciniz yok.</div>'}</section>`;
 }
 
+/* ---------- HAREKET GEÇMİŞİ (kim, ne zaman, neyi değiştirdi) ---------- */
+const LOG_TBL = {students:'Öğrenci',registrations:'Kayıt',kurs:'Kur',attendance:'Yoklama',payments:'Ödeme',leads:'Aday',classes:'Sınıf',users:'Ekip',bank_txs:'Havale',payouts:'Hakediş ödemesi',expenses:'Gider',tasks:'Görev',settings:'Ayarlar',branches:'Şube'};
+const LOG_ACT = {ekle:['eklendi','ok'],guncelle:['değiştirildi','acc'],sil:['silindi','bad']};
+const LOG_FIELD = {...FIELD_TR, amount:'tutar', method:'ödeme şekli', date:'tarih', handed:'teslim durumu', holder_id:'parayı tutan', kind:'tür', planned:'planlı', link_id:'telafi bağlantısı', seq:'kur no', idx:'sıra', registration_id:'kayıt', student_id:'öğrenci', payment_id:'ödeme', sender:'gönderen', description:'açıklama', title:'başlık', assignee_id:'görevli', due:'tutar', month:'ay', note:'not', email:'e-posta', role:'rol', auth_id:'giriş hesabı', raw:'mesaj', source:'kaynak', packages:'paketler', bonus2:'2. kur primi', bonus3:'3. kur primi', max_capacity:'en fazla kişi', level:'seviye', by:'işleyen', created_by:'kaydeden', lead_id:'aday'};
+const ATT_TR = {var:'Geldi', yok:'Gelmedi', izinli:'Telafiye kaldı', telafi:'Telafi', ek:'Hızlandırılmış'};
+function logVal(f, v){
+  if(v===null || v===undefined || v==='') return '—';
+  if(typeof v==='boolean') return v ? 'Evet' : 'Hayır';
+  if(f==='class_id') return clsLabel(db.get('classes',v)) || v;
+  if(['instructor_id','holder_id','by','created_by','assignee_id','updated_by'].includes(f)) return usName(v) || v;
+  if(f==='student_id') return stName(v);
+  if(f==='branch_id') return brName(v) || v;
+  if(['amount','price','due','fee_per_student','monthly_fee','bonus2','bonus3'].includes(f)) return tl(v);
+  if(f==='method') return METHOD[v] || v;
+  if(f==='package') return PKG[v]?.ad || v;
+  if(f==='level' || f==='interest') return LEVEL[v] || v;
+  if(f==='weekday') return GUN[v] || v;
+  if(f==='pay_type') return PAYTYPE[v] || v;
+  if(f==='role') return ROLE[v] || v;
+  if(/date|call_on/.test(f) && /^\d{4}-\d\d-\d\d/.test(String(v))) return fdate(String(v).slice(0,10));
+  if(typeof v==='object') return '(değişti)';
+  return String(v).length>60 ? String(v).slice(0,60)+'…' : String(v);
+}
+function logWhat(e){
+  const r = e.snapshot || {}; const sn = r.student_id ? stName(r.student_id) : '';
+  switch(e.tbl){
+    case 'students': return r.name || stName(e.row_id);
+    case 'leads': return r.name || '';
+    case 'classes': return clsLabel(r) || '';
+    case 'users': return r.name || '';
+    case 'attendance': return `${sn} · ${r.date?fdate(r.date):''} ${ATT_TR[r.status]||r.status||''}${r.planned?' (planlı)':''}`;
+    case 'payments': return `${sn} · ${tl(r.amount)} ${METHOD[r.method]||''}`;
+    case 'registrations': return `${sn} · ${PKG[r.package]?.ad||r.package||''}`;
+    case 'kurs': return `${sn} · ${r.seq||''}. kur`;
+    case 'bank_txs': return `${r.sender||''} · ${tl(r.amount)}`;
+    case 'expenses': return `${r.category||''} ${r.description||r.note||''} · ${tl(r.amount)}`;
+    case 'payouts': return `${usName(r.instructor_id)} · ${r.month||''} · ${tl(r.amount)}`;
+    case 'tasks': return r.title || '';
+    default: return '';
+  }
+}
+function logRow(e){
+  const [an, ac] = LOG_ACT[e.action] || [e.action,''];
+  const ch = e.changes ? Object.entries(e.changes).filter(([f])=>!['updated_at','updated_by','id'].includes(f)) : [];
+  const dt = new Date(e.at); const ld = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; const when = `${fdate(ld)} ${dt.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}`;
+  return `<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="grow" style="min-width:200px">
+    <div class="row" style="gap:6px;flex-wrap:wrap"><b>${esc(e.user_name||'Sistem')}</b><span class="small muted">${esc(when)}</span></div>
+    <div>${esc(LOG_TBL[e.tbl]||e.tbl)} ${pill(an, ac)} <span class="small">${esc(logWhat(e))}</span></div>
+    ${ch.length?`<div class="small muted">${ch.map(([f,[o,n]])=>`${esc(LOG_FIELD[f]||f)}: ${esc(logVal(f,o))} → <b>${esc(logVal(f,n))}</b>`).join('<br>')}</div>`:''}
+  </div></div>`;
+}
+async function loadLog(){
+  const L = ui.log ||= {who:'', tbl:'', from:addDays(today(),-7), to:today(), rows:[], more:false, sid:null, busy:false};
+  if(DEMO){ L.rows = []; render(); return; }
+  L.busy = true; render();
+  let q = sb.from('audit_log').select('*').order('at',{ascending:false}).range(L.rows.length, L.rows.length+99);
+  if(L.sid) q = q.or(`and(tbl.eq.students,row_id.eq.${L.sid}),snapshot->>student_id.eq.${L.sid}`);
+  else { if(L.who) q = q.eq('user_id', L.who); if(L.tbl) q = q.eq('tbl', L.tbl);
+    q = q.gte('at', L.from+'T00:00:00+03:00').lte('at', L.to+'T23:59:59+03:00'); }
+  const {data, error} = await q; L.busy = false;
+  if(error){ toast('Geçmiş yüklenemedi: '+error.message); render(); return; }
+  L.rows = L.rows.concat(data||[]); L.more = (data||[]).length===100; render();
+}
+function vGecmis(){
+  const L = ui.log; if(!L){ setTimeout(()=>{ ui.log = null; loadLog(); }); return '<h1>Hareket geçmişi</h1><div class="empty">Yükleniyor…</div>'; }
+  return `<h1>Hareket geçmişi</h1>
+  <div class="hint">Uygulamada yapılan her ekleme, değişiklik ve silme kimin yaptığı ve saatiyle buraya otomatik yazılır. Kayıtlar değiştirilemez, silinemez. Sadece yöneticiler görür.</div>
+  ${L.sid?`<div class="row" style="gap:8px"><span>${pill('Öğrenci: '+esc(stName(L.sid)),'acc')}</span><button class="btn sm" data-act="logall">Tüm hareketler</button></div>`:`
+  <div class="card stack"><div class="grid2">
+    <label class="f">Kim<select id="lg-who" data-change="logf" name="who"><option value="">Herkes</option>${D.users.filter(u=>u.role!=='student').map(u=>`<option value="${u.id}" ${L.who===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>
+    <label class="f">Ne<select id="lg-tbl" data-change="logf" name="tbl"><option value="">Hepsi</option>${Object.entries(LOG_TBL).map(([k,v])=>`<option value="${k}" ${L.tbl===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="f">Başlangıç<input id="lg-from" type="date" data-change="logf" name="from" value="${L.from}"></label>
+    <label class="f">Bitiş<input id="lg-to" type="date" data-change="logf" name="to" value="${L.to}"></label>
+  </div></div>`}
+  ${DEMO?'<div class="empty">Deneme sürümünde geçmiş tutulmaz. Gerçek uygulamada burada görünür.</div>':`
+  <section class="card">${L.rows.length?`<div class="list">${L.rows.map(logRow).join('')}</div>`:L.busy?'<div class="empty">Yükleniyor…</div>':'<div class="empty">Bu aralıkta hareket yok.</div>'}</section>
+  ${L.more?`<div class="row"><button class="btn" data-act="logmore">Daha eski hareketler</button></div>`:''}`}`;
+}
+
 /* ---------- olaylar ---------- */
 let toastT;
 function toast(m){ clearTimeout(toastT); document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; t.setAttribute('role','status'); document.body.appendChild(t); toastT = setTimeout(()=>t.remove(), 3200); }
@@ -1785,6 +1864,9 @@ document.addEventListener('click', async e => {
   try{
   switch(a){
     case 'close': close(); break;
+    case 'logmore': loadLog(); break;
+    case 'logall': ui.log = null; render(); break;
+    case 'stulog': ui.log = {who:'',tbl:'',from:addDays(today(),-365),to:today(),rows:[],more:false,sid:id}; ui.sheet = null; location.hash = '#gecmis'; loadLog(); break;
     case 'reset': seed(); ME = D.users[0]; ui.sheet=null; render(); toast('Örnek veri yüklendi'); break;
     case 'logout': await sb.auth.signOut(); location.reload(); break;
     case 'password': open(sheetPassword()); break;
@@ -1888,6 +1970,7 @@ document.addEventListener('change', async e => {
     return;
   }
   if(a==='leadraw'){ const form = el.closest('form'); const draft = collectLeadDraft(form); const got = extractLead(el.value); ['name','phone','branch_id'].forEach(k=>{ if(!draft[k] && got[k]) draft[k] = got[k]; }); render(); return; }
+  if(a==='logf'){ const L = ui.log; L[el.name] = el.value; L.rows = []; loadLog(); return; }
   if(a==='erf'){ const d = ui.draft.er; const fd = new FormData(el.closest('form')); for(const [k,v] of fd) d[k]=v;
     if(el.name==='package'){ d.price = PKG[d.package].fiyat; }
     if(el.name==='class_id' && d.start_date){ const c = db.get('classes',d.class_id); let x = d.start_date; for(let i=0;i<7 && wday(x)!==c.weekday;i++) x = addDays(x,1); d.start_date = x; }
@@ -1998,7 +2081,7 @@ document.addEventListener('submit', async e => {
 });
 setInterval(async ()=>{ if(!DEMO && document.visibilityState==='visible' && ME && !ui.sheet && !document.activeElement?.matches('input,textarea,select')){ try{ await remote.load(); render(); }catch(_){} } }, 60000);   // diğer kullanıcıların girdikleri dakikada bir gelsin
 document.addEventListener('visibilitychange', async ()=>{ if(!DEMO && document.visibilityState==='visible' && ME && !ui.sheet){ try{ await remote.load(); render(); }catch(_){} } });
-window.addEventListener('hashchange', ()=>{ ui.sheet = null; render(); window.scrollTo(0,0); });
+window.addEventListener('hashchange', ()=>{ if(location.hash!=='#gecmis') ui.log = null; ui.sheet = null; render(); window.scrollTo(0,0); });
 
 /* ---------- açılış ---------- */
 async function boot(){
