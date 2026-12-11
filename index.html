@@ -1175,6 +1175,7 @@ async function mark(kurId, classId, v){
 }
 
 /* ---------- SINIFLAR ---------- */
+function nextWd(w){ let x = today(); while(wday(x)!==w) x = addDays(x,1); return x; }
 function sheetClassWeek(cid, date){
   return () => {
     const c = db.get('classes',cid); if(!c) return '';
@@ -1216,7 +1217,7 @@ function vSiniflar(){
   ${D.branches.map(b=>{ const C = D.classes.filter(c=>c.branch_id===b.id).sort((a,b)=>a.weekday-b.weekday||a.time.localeCompare(b.time));
     return `<section class="card"><div class="row between"><h2>${esc(b.name)}</h2><span class="small muted">${C.filter(c=>c.active).length} aktif sınıf</span></div>
     <div class="list">${C.map(c=>{ const n = classLoad(c.id); const left = c.capacity-n;
-      return `<div class="item tap" data-act="editclass" data-id="${c.id}"><span class="slot" style="width:52px">${c.time}</span><div class="grow"><div class="title">${GUN[c.weekday]} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))}</div></div>
+      return `<div class="item tap" data-act="griddetail" data-id="${c.id}" data-d="${nextWd(c.weekday)}"><span class="slot" style="width:52px">${c.time}</span><div class="grow"><div class="title">${GUN[c.weekday]} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))}</div></div>
       ${!c.active?pill('Pasif'):n>=maxCap()?pill('Tamamen dolu','bad'):left<=0?pill('Dolu, +'+(maxCap()-n)+' uyarıyla','warn'):pill(`${left} yer boş`, left<=1?'warn':'ok')}<span class="small muted num">${n}/${c.capacity}</span></div>`; }).join('') || '<div class="empty">Sınıf yok.</div>'}</div></section>`; }).join('')}`;
 }
 function sheetClass(id){
