@@ -244,14 +244,24 @@ const local = {
 const remote = {
   async load(){ for(const t of TABLES){ const {data,error} = await sb.from(t).select('*'); if(error) throw error; D[t] = data||[]; } return true; },
   async ins(t,row){ const {error} = await sb.from(t).insert(row); if(error) throw error; },
-  async upd(t,id,patch){ const {error} = await sb.from(t).update(patch).eq('id',id); if(error) throw error; },
+  async upd(t,id,patch,old){
+    // çakışma kontrolü: biz ekranı açtıktan sonra başka biri aynı alanı değiştirdiyse sor
+    if(old){ try{ const fields = Object.keys(patch);
+      const {data:cur} = await sb.from(t).select([...new Set([...fields,'updated_by'])].join(',')).eq('id',id).maybeSingle();
+      if(cur && cur.updated_by && cur.updated_by!==ME?.id){
+        const same = (a,b) => JSON.stringify(a??null)===JSON.stringify(b??null) || String(a??'')===String(b??'');
+        const changed = fields.filter(f=>!same(cur[f],old[f]) && !same(cur[f],patch[f]));
+        if(changed.length){ const who = db.get('users',cur.updated_by)?.name || 'Başka biri';
+          if(!confirm(`${who} bu kaydı siz ekranı açtıktan sonra değiştirdi (${changed.map(f=>FIELD_TR[f]||f).join(', ')}).\n\nTamam: sizin yazdığınız kaydedilir.\nİptal: onun yazdığı kalır, ekran güncellenir.`)){ const e = new Error('Vazgeçildi'); e.conflict = true; throw e; } } } }catch(e){ if(e.conflict) throw e; } }
+    const {error} = await sb.from(t).update(patch).eq('id',id); if(error) throw error; },
   async del(t,id){ const {error} = await sb.from(t).delete().eq('id',id); if(error) throw error; },
 };
+const FIELD_TR = {name:'ad',phone:'telefon',notes:'not',class_id:'sınıf',price:'ücret',package:'paket',status:'durum',amount:'tutar',capacity:'kontenjan',time:'saat',weekday:'gün',instructor_id:'eğitmen',start_date:'başlangıç',call_on:'arama tarihi',branch_id:'şube',interest:'seviye',active:'aktif/pasif',payer_names:'havale adı',fee_per_student:'ücret',monthly_fee:'ücret',pay_type:'ücret şekli',kur_count:'kur sayısı'};
 const backend = DEMO ? local : remote;
 const db = {
   get:(t,id)=>D[t].find(r=>r.id===id),
   async ins(t,row){ row.id = row.id || uid(); D[t].push(row); try{ await backend.ins(t,row); }catch(e){ D[t]=D[t].filter(r=>r!==row); fail(e); throw e; } return row; },
-  async upd(t,id,patch){ const r = db.get(t,id); const old = {...r}; Object.assign(r,patch); try{ await backend.upd(t,id,patch); }catch(e){ Object.assign(r,old); fail(e); throw e; } return r; },
+  async upd(t,id,patch){ const r = db.get(t,id); const old = {...r}; Object.assign(r,patch); try{ await backend.upd(t,id,patch,old); }catch(e){ Object.assign(r,old); if(e.conflict){ try{ await remote.load(); }catch(_){} ui.sheet = null; ui.draft = {}; render(); toast('Değişikliğiniz kaydedilmedi, güncel bilgiler yüklendi'); } else fail(e); throw e; } return r; },
   async del(t,id){ const old = D[t]; D[t] = D[t].filter(r=>r.id!==id); try{ await backend.del(t,id); }catch(e){ D[t]=old; fail(e); throw e; } },
 };
 function fail(e){ console.error(e); toast('Kaydedilemedi: ' + (e.message||'bağlantı sorunu') + '. Tekrar deneyin.'); }
@@ -551,6 +561,7 @@ function badges(){
 
 /* ---------- ana çizim ---------- */
 function render(){
+  if(!ui.sheet && ui.focus) setFocus(null);
   X = derive();
   const r = route(); const list = myRoutes(); const b = badges();
   const views = {raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
@@ -569,7 +580,7 @@ function render(){
     </div>
     <nav class="tabs" aria-label="Sekmeler">${tabs.map(([k,t,i])=>`<a href="#${k}" class="${r===k || (k==='menu' && !TAB_ADMIN.includes(r))?'on':''}">${ic(i)}<span>${t}</span>${(k==='menu'?extraDot:b[k])?`<span class="dot">${k==='menu'?extraDot:b[k]}</span>`:''}</a>`).join('')}</nav>
   </div>
-  ${ui.sheet ? `<div class="sheet-bg" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true">${ui.sheet()}</div></div>` : ''}`;
+  ${ui.sheet ? `<div class="sheet-bg" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true">${presBanner()}${ui.sheet()}</div></div>` : ''}`;
   a11yPass();
 }
 function whoBox(){
@@ -1737,13 +1748,40 @@ document.addEventListener('keydown', e => {
     if(!e.target.closest('.sheet')){ e.preventDefault(); first.focus(); return; }
     if(e.shiftKey && e.target===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && e.target===last){ e.preventDefault(); first.focus(); } }
 });
-function close(){ ui.sheet = null; ui.draft = {}; render(); }
+function close(){ ui.sheet = null; ui.draft = {}; setFocus(null); render(); }
+/* ---------- aynı anda çalışma uyarısı (kim neyi açmış) ---------- */
+let presCh = null, others = {};
+function presInit(){ if(DEMO || !sb || presCh) return;
+  try{ presCh = sb.channel('boutich-presence', {config:{presence:{key:ME.id}}});
+    presCh.on('presence',{event:'sync'},()=>{ const st = presCh.presenceState(); others = {}; for(const [k,arr] of Object.entries(st)) if(k!==ME.id && arr && arr[0]) others[k] = arr[arr.length-1]; updPresBanner(); })
+      .subscribe(st=>{ if(st==='SUBSCRIBED') presTrack(); });
+  }catch(e){ console.warn(e); } }
+function presTrack(){ try{ presCh?.track({name:ME.name, key:ui.focus?.key||null, edit:!!ui.focus?.edit}); }catch(_){} }
+function setFocus(f){ const k = f?.key||null, e = !!f?.edit; if((ui.focus?.key||null)===k && !!ui.focus?.edit===e) return; ui.focus = f; presTrack(); }
+function focusFor(a, id, el){
+  const EDIT = ['editstu','editreg','continue','newpay','lead','editclass','edituserform'];
+  let key = null;
+  if(['student','editstu','continue','newpay'].includes(a) && id) key = 'stu:'+id;
+  else if(a==='editreg'){ const r = db.get('registrations',id); if(r) key = 'stu:'+r.student_id; }
+  else if(a==='lead' && id) key = 'lead:'+id;
+  else if(['griddetail','editclass'].includes(a) && id) key = 'cls:'+id;
+  else if(['edituser','edituserform'].includes(a) && id) key = 'usr:'+id;
+  return key ? {key, edit: EDIT.includes(a)} : undefined;
+}
+function presBanner(){
+  const k = ui.focus?.key; if(!k) return '<div id="pres-banner"></div>';
+  const o = Object.values(others).filter(x=>x.key===k); if(!o.length) return '<div id="pres-banner"></div>';
+  const ed = o.filter(x=>x.edit), names = (ed.length?ed:o).map(x=>esc(x.name)).join(', ');
+  return `<div id="pres-banner" class="hint" role="status" style="background:var(--warn-soft);border-left:4px solid var(--warn,#c80);margin-bottom:10px">${ed.length ? `<b>${names}</b> şu an bu kaydı düzenliyor. Aynı anda değişiklik yaparsanız biri diğerinin üzerine yazabilir, kaydederken size sorulur.` : `<b>${names}</b> da şu an bu kayda bakıyor.`}</div>`;
+}
+function updPresBanner(){ const el = document.getElementById('pres-banner'); if(el) el.outerHTML = presBanner(); }
 
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if(!el) return;
   const a = el.dataset.act, id = el.dataset.id;
   if(a==='closebg'){ if(e.target===el) close(); return; }
   e.preventDefault();
+  { const f = focusFor(a,id,el); if(f) setFocus(f); }
   try{
   switch(a){
     case 'close': close(); break;
@@ -1977,7 +2015,7 @@ async function boot(){
   ME = D.users.find(u=>u.auth_id===session.user.id);
   if(ME?.role==='student'){ $('#app').innerHTML = `<main><div class="card">Öğrenci uygulaması yakında.</div></main>`; return; }
   if(!ME){ $('#app').innerHTML = `<main><div class="card">Bu hesap henüz ekibe eklenmemiş. Nurettin Bey'e haber verin.</div></main>`; return; }
-  render();
+  render(); presInit();
   const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); }
 }
 function loginView(mode){
