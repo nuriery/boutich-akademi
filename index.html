@@ -242,9 +242,14 @@ const local = {
   async ins(){ this.save(); }, async upd(){ this.save(); }, async del(){ this.save(); },
 };
 const remote = {
-  async load(){ for(const t of TABLES){ const {data,error} = await sb.from(t).select('*'); if(error) throw error; D[t] = data||[]; } return true; },
-  async ins(t,row){ const {error} = await sb.from(t).insert(row); if(error) throw error; },
+  async load(){ for(const t of TABLES){ const {data,error} = await sb.from(t).select(t==='users' ? USER_COLS : '*'); if(error) throw error; D[t] = data||[]; }
+    // ücret/IBAN ayrı tabloda: yönetici hepsini, eğitmen sadece kendininkini görür
+    const {data:pv} = await sb.from('user_private').select('*'); for(const p of (pv||[])){ const u = D.users.find(x=>x.id===p.id); if(u) for(const f of PRIV_F) u[f] = p[f]; }
+    return true; },
+  async ins(t,row){ if(t==='users'){ const [pub,priv] = splitUser(row); const {error} = await sb.from('users').insert(pub); if(error) throw error; if(Object.keys(priv).length){ const {error:e2} = await sb.from('user_private').upsert({id:row.id,...priv}); if(e2) throw e2; } return; }
+    const {error} = await sb.from(t).insert(row); if(error) throw error; },
   async upd(t,id,patch,old){
+    if(t==='users'){ const [pub,priv] = splitUser(patch); if(Object.keys(priv).length){ const {error} = await sb.from('user_private').upsert({id,...priv}); if(error) throw error; } if(!Object.keys(pub).length) return; patch = pub; }
     // çakışma kontrolü: biz ekranı açtıktan sonra başka biri aynı alanı değiştirdiyse sor
     if(old){ try{ const fields = Object.keys(patch);
       const {data:cur} = await sb.from(t).select([...new Set([...fields,'updated_by'])].join(',')).eq('id',id).maybeSingle();
@@ -256,6 +261,9 @@ const remote = {
     const {error} = await sb.from(t).update(patch).eq('id',id); if(error) throw error; },
   async del(t,id){ const {error} = await sb.from(t).delete().eq('id',id); if(error) throw error; },
 };
+const PRIV_F = ['pay_type','fee_per_student','monthly_fee','start_month','iban'];
+const USER_COLS = 'id,auth_id,name,role,phone,email,active,created_at,updated_at,updated_by';
+const splitUser = r => { const pub = {}, priv = {}; for(const [k,v] of Object.entries(r)){ if(PRIV_F.includes(k)) priv[k] = v; else if(USER_COLS.split(',').includes(k)) pub[k] = v; } delete pub.id; if(r.id && 'id' in r) pub.id = r.id; return [pub, priv]; };
 const FIELD_TR = {name:'ad',phone:'telefon',notes:'not',class_id:'sınıf',price:'ücret',package:'paket',status:'durum',amount:'tutar',capacity:'kontenjan',time:'saat',weekday:'gün',instructor_id:'eğitmen',start_date:'başlangıç',call_on:'arama tarihi',branch_id:'şube',interest:'seviye',active:'aktif/pasif',payer_names:'havale adı',fee_per_student:'ücret',monthly_fee:'ücret',pay_type:'ücret şekli',kur_count:'kur sayısı'};
 const backend = DEMO ? local : remote;
 const db = {
@@ -1667,9 +1675,11 @@ function vEkip(){
   <section class="card"><h2>Ofis</h2><div class="list">${D.users.filter(u=>u.role==='admin'||u.role==='staff').map(u=>`<div class="item" style="flex-wrap:wrap"><div class="grow tap" data-act="editstaff" data-id="${u.id}" style="cursor:pointer;min-width:190px"><div class="title">${esc(u.name)}</div><div class="small muted">${esc(u.email||'e-posta yok')}</div></div>${pill(ROLE[u.role], u.role==='admin'?'acc':'')}${loginBtn(u)}</div>`).join('')}</div></section>
   <section class="card"><h2>Eğitmenler</h2><div class="list">${D.users.filter(u=>u.role==='instructor').map(u=>`<div class="item" style="flex-wrap:wrap"><div class="grow tap" data-act="edituser" data-id="${u.id}" style="cursor:pointer;min-width:190px"><div class="title">${esc(u.name)}</div><div class="small muted">${D.classes.filter(c=>c.instructor_id===u.id && c.active).map(c=>esc(brName(c.branch_id))+' '+GUN[c.weekday].slice(0,3)+' '+c.time).join(' · ')||'Sınıfı yok'}</div></div><span class="small muted">${PAYTYPE[u.pay_type]}: ${tl(u.pay_type==='per_student'?u.fee_per_student:u.monthly_fee)}</span>${loginBtn(u)}</div>`).join('')}</div></section>`;
 }
+function accessBtn(u){ if(u.id===ME?.id || !isBoss()) return ''; return u.active===false ? `<button class="btn sm" data-act="useraccess" data-id="${u.id}" data-v="1">Erişimi aç</button>` : `<button class="btn sm ghost danger" data-act="useraccess" data-id="${u.id}" data-v="0">Erişimi kapat</button>`; }
 function loginBtn(u){
   if(u.id===ME?.id) return '';
-  return u.auth_id ? `<button class="btn sm ghost" data-act="gencode" data-id="${u.id}" data-reset="1" title="Şifresini unuttuysa">Yeniden kod</button>` : `<button class="btn sm" data-act="gencode" data-id="${u.id}">Giriş kodu ver</button>`;
+  if(u.active===false) return pill('Erişim kapalı','bad') + accessBtn(u);
+  return (u.auth_id ? `<button class="btn sm ghost" data-act="gencode" data-id="${u.id}" data-reset="1" title="Şifresini unuttuysa">Yeniden kod</button>` : `<button class="btn sm" data-act="gencode" data-id="${u.id}">Giriş kodu ver</button>`) + accessBtn(u);
 }
 function sheetInstructor(id){
   return () => {
@@ -1864,6 +1874,9 @@ document.addEventListener('click', async e => {
   try{
   switch(a){
     case 'close': close(); break;
+    case 'useraccess': { const u = db.get('users',id); const on = el.dataset.v==='1';
+      if(!on && !confirm(`${u.name} uygulamaya artık giremeyecek ve hiçbir bilgiyi göremeyecek. Telefonunda açık olsa bile veriler hemen kapanır. Kayıtları, sınıfları ve geçmişi silinmez. Devam edilsin mi?`)) break;
+      await db.upd('users',id,{active:on}); render(); toast(on?'Erişim açıldı':'Erişim kapatıldı'); break; }
     case 'logmore': loadLog(); break;
     case 'logall': ui.log = null; render(); break;
     case 'stulog': ui.log = {who:'',tbl:'',from:addDays(today(),-365),to:today(),rows:[],more:false,sid:id}; ui.sheet = null; location.hash = '#gecmis'; loadLog(); break;
@@ -2062,9 +2075,9 @@ document.addEventListener('submit', async e => {
   if(kind==='handover'){ const ids = fd.getAll('p'); const to = fd.get('to'); for(const pid of ids) await db.upd('payments',pid,{handed:'teslim_edildi',handed_to:to,handed_at:today()}); close(); toast(`${usName(to)} onaylayınca kasaya geçecek`); }
   if(kind==='bank'){ const list = parseBank(fd.get('raw')||''); if(!list.length){ toast('Mailde tutar ve gönderen bulunamadı. Metnin tamamını yapıştırın.'); return; } const r = await addBankTxs(list); close(); ui.bankTab = r.unmatched ? 'bekliyor' : 'eslesti'; render(); toast(`${list.length} işlem okundu: ${r.matched} eşleşti, ${r.unmatched} eşleşmedi${r.ignored?', '+r.ignored+' eğitim dışı':''}`); }
   if((kind==='user'||kind==='staff') && !String(fd.get('name')||'').trim()){ toast('Ad soyad yazın'); return; }
-  if(kind==='user'){ const row = {name:fd.get('name').trim(),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),role:'instructor',pay_type:fd.get('pay_type'),fee_per_student:+fd.get('fee_per_student')||0,monthly_fee:+fd.get('monthly_fee')||0,active:true}; if(id) await db.upd('users',id,row); else { row.start_month = month(today()); await db.ins('users',row); } close(); toast('Kaydedildi'); }
+  if(kind==='user'){ const row = {name:fd.get('name').trim(),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),role:'instructor',pay_type:fd.get('pay_type'),fee_per_student:+fd.get('fee_per_student')||0,monthly_fee:+fd.get('monthly_fee')||0}; if(id) await db.upd('users',id,row); else { row.active = true; row.start_month = month(today()); await db.ins('users',row); } close(); toast('Kaydedildi'); }
   if(kind==='password'){ const {error} = await sb.auth.updateUser({password:fd.get('password')}); if(error){ toast('Şifre değiştirilemedi: '+error.message); return; } close(); toast('Şifreniz değişti'); }
-  if(kind==='staff'){ const row = {name:fd.get('name').trim(),role:fd.get('role'),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),active:true}; if(id===ME.id && row.role!=='admin'){ toast('Kendi yönetici yetkinizi kaldıramazsınız'); return; } if(id) await db.upd('users',id,row); else await db.ins('users',row); close(); toast('Kaydedildi'); }
+  if(kind==='staff'){ const row = {name:fd.get('name').trim(),role:fd.get('role'),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase()}; if(!id) row.active = true; if(id===ME.id && row.role!=='admin'){ toast('Kendi yönetici yetkinizi kaldıramazsınız'); return; } if(id) await db.upd('users',id,row); else await db.ins('users',row); close(); toast('Kaydedildi'); }
   if(kind==='expense'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('expenses',{date:fd.get('date')||today(),category:fd.get('category'),branch_id:fd.get('branch_id')||null,amount:amt,note:fd.get('note')||'',by:ME.id}); close(); toast('Gider kaydedildi'); }
   if(kind==='payout'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('payouts',{instructor_id:id,month:ui.hkMonth,due:dueOf(db.get('users',id),ui.hkMonth),amount:amt,date:fd.get('date')||today(),note:fd.get('note')||'',by:ME.id}); close(); toast('Ödeme kaydedildi'); }
   if(kind==='task'){ const k = f.dataset.k; await db.ins('tasks',{kind:k,title:fd.get('title').trim(),body:fd.get('body')||'',from_id:ME.id,to_id:k==='gorev'?fd.get('to_id'):null,status:'acik',due:fd.get('due')||null,created_at:today()}); close(); toast(k==='talep'?'Yönetime iletildi':'Görev verildi'); }
