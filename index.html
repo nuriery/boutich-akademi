@@ -1184,7 +1184,7 @@ function sheetClassWeek(cid, date){
       const tag = m.guest ? pill(m.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc') : k && k.start_date>=W && k.start_date<=addDays(W,6) ? pill(k.seq>1?'Bu hafta devam ediyor':'Bu hafta başlıyor','ok') : k && k.start_date>addDays(W,6) ? pill('Erken kayıt') : '';
       return `<div class="item tap" data-act="student" data-id="${m.sid}" style="flex-wrap:wrap"><div class="grow" style="min-width:170px"><div class="title">${esc(stName(m.sid))}</div><div class="small muted">${k?`${k.seq}. kur · ${ki?ki.lessons:0}/${DERS_PER_KUR} ders · başlangıç ${fdate(k.start_date)}`:''}${m.guest?` · ${fdate(m.guest.date)}`:''}</div></div><div class="row" style="gap:6px">${tag}${bal>0?pill('Borç '+tl(bal),'bad'):''}</div></div>`; };
     return `<div class="sheet-h"><h2>${GUN[c.weekday]} ${c.time} · ${esc(brName(c.branch_id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
-    <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isBoss()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
+    <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isAdmin()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
     <div class="row" style="gap:8px;align-items:center"><span class="pill ${n>=maxCap()?'bad':n>=c.capacity?'warn':'ok'}" style="font-size:.95rem;padding:5px 12px">${n}/${c.capacity} öğrenci</span>${!c.active?pill('Pasif'):''}</div>
     <section class="card">${n?`<div class="list">${M.map(row).join('')}</div>`:'<div class="empty">Bu hafta bu sınıfta öğrenci yok.</div>'}</section>
     <div class="row">${c.active && n<maxCap() ? `<button class="btn pri" data-act="gridpick" data-id="${cid}" data-d="${past?'':date}">+ Bu sınıfa öğrenci ekle</button>` : c.active && n>=maxCap() ? '<span class="small" style="color:var(--bad)">Sınıf bu hafta tamamen dolu.</span>' : ''}${isAdmin()?`<button class="btn" data-act="editclass" data-id="${cid}">Sınıfı düzenle</button>`:''}</div>`;
@@ -1212,6 +1212,7 @@ function vSiniflar(){
   return `
   <div class="row between"><h1>Sınıflar</h1><button class="btn pri" data-act="newclass">+ Sınıf ekle</button></div>
   ${weekGrid()}
+  <section class="card"><h2>Eğitmenler</h2><div class="list">${D.users.filter(u=>u.role==='instructor' && u.active!==false).map(u=>{ const C = D.classes.filter(c=>c.instructor_id===u.id && c.active); const n = new Set(C.flatMap(c=>[...occIds(c.id, monday(today())).keys()])).size; return `<div class="item tap" data-act="edituser" data-id="${u.id}"><div class="grow"><div class="title">${esc(u.name)}</div><div class="small muted">${C.length} sınıf · ${[...new Set(C.map(c=>brName(c.branch_id)))].join(', ')||'sınıfı yok'}</div></div>${pill(n+' öğrenci','ok')}</div>`; }).join('')||'<div class="empty">Eğitmen yok.</div>'}</div></section>
   ${D.branches.map(b=>{ const C = D.classes.filter(c=>c.branch_id===b.id).sort((a,b)=>a.weekday-b.weekday||a.time.localeCompare(b.time));
     return `<section class="card"><div class="row between"><h2>${esc(b.name)}</h2><span class="small muted">${C.filter(c=>c.active).length} aktif sınıf</span></div>
     <div class="list">${C.map(c=>{ const n = classLoad(c.id); const left = c.capacity-n;
@@ -1671,7 +1672,7 @@ function sheetInstructor(id){
     <div class="small">${PAYTYPE[u.pay_type]||''}: <b>${tl(u.pay_type==='per_student'?u.fee_per_student:u.monthly_fee)}</b>${h?` · Bu ay hakediş: <b>${tl(h.total)}</b>`:''}</div>
     <section class="card"><h3>Sınıfları</h3>${cls.length?`<div class="list">${cls.map(clsRow).join('')}</div>`:'<div class="empty">Sınıfı yok.</div>'}</section>
     <section class="card"><h3>Öğrencileri</h3>${S.length?`<div class="list">${S.map(stuRow).join('')}</div>`:'<div class="empty">Bu hafta öğrencisi yok.</div>'}</section>
-    <div class="row">${isAdmin()?`<button class="btn" data-act="edituserform" data-id="${id}">Bilgilerini düzenle</button>`:''}${loginBtn(u)}</div>`;
+    <div class="row">${boss?`<button class="btn" data-act="edituserform" data-id="${id}">Bilgilerini düzenle</button>${loginBtn(u)}`:''}</div>`;
   };
 }
 function sheetUser(id){
