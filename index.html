@@ -220,7 +220,7 @@ const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y
 const addDays = (s,n) => { const d = parse(s); d.setDate(d.getDate()+n); return iso(d); };
 const today = () => iso(new Date());
 const wday = s => { const g = parse(s).getDay(); return g===0 ? 7 : g; };
-const fdate = s => s ? parse(s).toLocaleDateString('tr-TR',{day:'numeric',month:'short'}) : '';
+const fdate = s => s ? parse(s).toLocaleDateString('tr-TR', s.slice(0,4)===today().slice(0,4) ? {day:'numeric',month:'short'} : {day:'numeric',month:'short',year:'numeric'}) : '';
 const fdateL = s => s ? parse(s).toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'}) : '';
 const tl = n => (Math.round(n||0)).toLocaleString('tr-TR') + ' TL';
 const month = s => s.slice(0,7);
@@ -749,8 +749,10 @@ function guessDate(N){
   const m = N.match(new RegExp('(\\d{1,2}) ('+AYLAR.join('|')+')'));
   if(!m) return '';
   const T = today(); let y = +T.slice(0,4); const mo = AYLAR.indexOf(m[2])+1; const d = +m[1]; if(d<1||d>31) return '';
-  let x = `${y}-${pad(mo)}-${pad(d)}`; if(x < addDays(T,-60)) x = `${y+1}-${pad(mo)}-${pad(d)}`;
-  return x;
+  // yılı yazılmamış tarih: bugüne en yakın olan yıl (geçmişte başlamış öğrenciler için geçen aylar da olur)
+  const cands = [y-1,y,y+1].map(yy=>`${yy}-${pad(mo)}-${pad(d)}`);
+  const dist = x => Math.abs(parse(x) - parse(T));
+  return cands.sort((a,b)=>dist(a)-dist(b))[0];
 }
 function guessContact(c){
   const full = c.name || '';
