@@ -445,12 +445,20 @@ function occIds(cid, weekStart){
     if(k.start_date > we) continue;
     const finished = ki.lessons>=DERS_PER_KUR ? (X.attByKur[k.id]||[]).filter(cnt)[DERS_PER_KUR-1].date : null;
     if(finished && finished < weekStart) continue;
-    if(!finished && ki.endDate < weekStart && k !== X.curKur[k.student_id]) continue;
+    if(!finished && kurEnd(k) < weekStart) continue;
+    const prev = ids.get(k.student_id); if(prev && prev.k && prev.k.seq > k.seq) continue;  // aynı öğrenci: o haftaki en ileri kur
     ids.set(k.student_id, {k, guest:null});
   }
   for(const a of D.attendance){ if(a.class_id===cid && (a.kind==='telafi'||a.kind==='ek') && a.date>=weekStart && a.date<=we && !isMoved(a) && !ids.has(a.student_id)) ids.set(a.student_id, {k:db.get('kurs',a.kur_id), guest:a}); }
   return ids;
 }
+// kurun tahmini son haftası: plandaki 4 hafta; geride kalan (ders eksik) kur için kalan dersler bu haftadan itibaren sayılır.
+// Sonrasında yeni kuru olmayan öğrenci ileri haftalarda yer tutmaz (devam etmeyecek sayılır).
+function kurEnd(k){ const ki = X.kur[k.id]; if(!ki) return k.start_date; const plan = ki.endDate; const T = today();
+  if(ki.lessons>=DERS_PER_KUR || k.start_date > T) return plan;
+  const proj = addDays(monday(T), 7*(DERS_PER_KUR-ki.lessons)-1); return proj > plan ? proj : plan; }
+function lastWeekTag(k, W){ if(!k) return ''; const end = kurEnd(k); if(end < W || end > addDays(W,6)) return '';
+  const next = X.kursOf(k.student_id).some(o=>o.seq>k.seq); return next ? '' : pill('Son haftası, devamı yok','warn'); }
 const classLoad = (cid, date) => occ(cid, monday(date || today()));
 function peakLoad(cid, start, weeks){ let best = {n:-1, week:monday(start)}; const m0 = monday(start); for(let w=0; w<Math.min(weeks,30); w++){ const wk = addDays(m0, 7*w); const n = occ(cid, wk); if(n > best.n) best = {n, week:wk}; } return best; }
 const maxCap = () => +SET().max_capacity || 6;
@@ -1219,7 +1227,7 @@ function sheetClassWeek(cid, date){
     const W = monday(date); const M = [...occIds(cid, W).entries()].map(([sid,v])=>({sid, ...v})).sort((a,b)=>(!!a.guest-!!b.guest) || stName(a.sid).localeCompare(stName(b.sid),'tr'));
     const n = M.length; const past = date < today();
     const row = m => { const k = m.k; const ki = k && X.kur[k.id]; const bal = X.balance(m.sid);
-      const tag = m.guest ? pill(m.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc') : k && k.start_date>=W && k.start_date<=addDays(W,6) ? pill(k.seq>1?'Bu hafta devam ediyor':'Bu hafta başlıyor','ok') : k && k.start_date>addDays(W,6) ? pill('Erken kayıt') : '';
+      const tag = m.guest ? pill(m.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc') : k && k.start_date>=W && k.start_date<=addDays(W,6) ? pill(k.seq>1?'Bu hafta devam ediyor':'Bu hafta başlıyor','ok') : k && k.start_date>addDays(W,6) ? pill('Erken kayıt') : lastWeekTag(k, W);
       return `<div class="item tap" data-act="student" data-id="${m.sid}" style="flex-wrap:wrap"><div class="grow" style="min-width:170px"><div class="title">${esc(stName(m.sid))}</div><div class="small muted">${k?`${k.seq}. kur · ${ki?ki.lessons:0}/${DERS_PER_KUR} ders · başlangıç ${fdate(k.start_date)}`:''}${m.guest?` · ${fdate(m.guest.date)}`:''}</div></div><div class="row" style="gap:6px">${tag}${bal>0?pill('Borç '+tl(bal),'bad'):''}</div></div>`; };
     return `<div class="sheet-h"><h2>${GUN[c.weekday]} ${c.time} · ${esc(brName(c.branch_id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isAdmin()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
@@ -1240,10 +1248,11 @@ function weekGrid(){
   return `<section class="card stack">
     <div class="row between"><h2>Haftalık doluluk</h2><div class="chips">${D.branches.map(b=>`<button class="chip ${b.id===br?'on':''}" data-act="gridbr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div></div>
     <div class="daynav"><button class="btn sm" data-act="gridw" data-n="-7" aria-label="Önceki hafta">‹</button><div class="grow">${fdate(W)} – ${fdate(addDays(W,6))}${W===monday(today())?' · bu hafta':''}</div><button class="btn sm" data-act="gridw" data-n="7" aria-label="Sonraki hafta">›</button></div>
+    <div class="row small" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px;align-items:center">Haftaya git <input type="date" id="grid-jump" data-change="gridjump" value="${W}" style="width:auto"></label>${W!==monday(today())?`<button class="btn sm ghost" data-act="gridw" data-n="0">Bu haftaya dön</button>`:''}</div>
     <div class="scroll"><table class="grid-t"><thead><tr><th></th>${['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(g=>`<th>${g}</th>`).join('')}</tr></thead>
     <tbody>${SLOTS.map(t=>`<tr><th class="slot">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="row small muted" style="gap:12px"><span><i class="lg free"></i>boş</span><span><i class="lg some"></i>yer var</span><span><i class="lg warn"></i>kontenjan dolu, uyarıyla alınır</span><span><i class="lg full"></i>tamamen dolu</span></div>
-    <div class="small muted">Bir kutuya dokunun, o sınıfın o haftaki öğrenci listesi açılır. Oradan öğrenci ekleyebilirsiniz. İleri haftalara geçip erken rezervasyon alabilirsiniz.</div>
+    <div class="small muted">Bir kutuya dokunun, o sınıfın o haftaki öğrenci listesi açılır. Oradan öğrenci ekleyebilirsiniz. İleri haftalara geçip erken rezervasyon alabilirsiniz. İleri haftalarda devam eden ve ileri tarihli kayıtlı öğrenciler sayılır; kuru biten ve yeni kur almamış öğrenci yer tutmaz.</div>
   </section>`;
 }
 function vSiniflar(){
@@ -1950,7 +1959,7 @@ document.addEventListener('click', async e => {
     case 'unguest': await db.del('attendance',id); render(); break;
     case 'newclass': open(sheetClass(null)); break;
     case 'gridbr': ui.gridBranch = id; render(); break;
-    case 'gridw': ui.gridWeek = addDays(ui.gridWeek || monday(today()), +el.dataset.n); render(); break;
+    case 'gridw': ui.gridWeek = +el.dataset.n===0 ? monday(today()) : addDays(ui.gridWeek || monday(today()), +el.dataset.n); render(); break;
     case 'griddetail': ui.draft = {}; open(sheetClassWeek(id, el.dataset.d)); break;
     case 'gridpick': ui.draft = {}; open(sheetRegister({classId:id, date:el.dataset.d})); break;
     case 'editclass': open(sheetClass(id)); break;
@@ -1988,6 +1997,7 @@ document.addEventListener('change', async e => {
     if(!list.length){ toast('Dosyada kişi bulunamadı'); return; }
     if(kind==='reg') collectReg(form, ui.draft.reg); else collectLeadDraft(form);
     applyContactTo(kind, list[0]); render(); return; }
+  if(a==='gridjump'){ if(el.value){ ui.gridWeek = monday(el.value); render(); } return; }
   if(a==='rpdate'){ const r = rpRange(); r.preset = 'ozel'; if(el.value){ if(el.id==='rp-from') r.from = el.value; else r.to = el.value; } if(!r.granSet){ const n = daysBetween(r.from<r.to?r.from:r.to, r.from<r.to?r.to:r.from); r.gran = n<=45 ? 'gun' : n<=180 ? 'hafta' : 'ay'; } render(); return; }
   if(a==='who'){ ME = db.get('users', el.value); try{ localStorage.setItem(LS_KEY+'-me', ME.id); }catch(_){} location.hash = ''; ui.sheet = null; render(); return; }
   if(a==='leadimg'){
