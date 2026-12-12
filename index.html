@@ -857,11 +857,16 @@ async function readShareInbox(){
 
 /* ---------- ÖĞRENCİLER ---------- */
 function vOgrenciler(){
-  const q = norm(ui.stuQ);
-  const S = D.students.filter(s=>!q || norm(s.name+' '+s.phone).includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+  const q = norm(ui.stuQ); const f = ui.stuF || 'hepsi'; const br = ui.stuBr || '';
+  const okF = s => f==='hepsi' ? true : f==='aktif' ? !!X.curKur[s.id] : f==='borclu' ? X.balance(s.id)>0 : f==='bitti' ? !X.curKur[s.id] : true;
+  const S = D.students.filter(s=>(!q || norm(s.name+' '+s.phone).includes(q)) && (!br || s.branch_id===br) && okF(s)).sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+  const chip = (k,t) => `<button class="chip ${f===k?'on':''}" data-act="stuf" data-k="${k}">${t}</button>`;
   return `
   <div class="row between"><h1>Öğrenciler</h1><button class="btn pri" data-act="newreg">+ Yeni kayıt</button></div>
   <input id="stu-q" type="search" aria-label="Öğrenci ara" placeholder="İsim veya telefon ara" value="${esc(ui.stuQ)}" data-input="stuq">
+  <div class="chips">${chip('hepsi','Tümü')}${chip('aktif','Devam eden')}${chip('borclu','Borçlu')}${chip('bitti','Kuru biten')}</div>
+  <div class="chips"><button class="chip ${!br?'on':''}" data-act="stubr" data-id="">Tüm şubeler</button>${D.branches.map(b=>`<button class="chip ${br===b.id?'on':''}" data-act="stubr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div>
+  <div class="small muted">${S.length} öğrenci. Öğrenciye dokunun: kurları, yoklaması ve ödemeleri açılır.</div>
   <section class="card">${S.length?`<div class="list">${S.map(studentRow).join('')}</div>`:`<div class="empty">Öğrenci bulunamadı.</div>`}</section>`;
 }
 function studentRow(s){
@@ -872,8 +877,29 @@ function studentRow(s){
     <div class="stack" style="align-items:flex-end;gap:4px">${k?`<span class="row" style="gap:6px"><span class="small muted">${k.seq}. kur</span>${stitches(ki.lessons)}</span>`:pill('Bitti')}${bal>0?`<span class="money small" style="color:var(--bad)">${tl(bal)} borç</span>`:bal<0?pill('Fazla ödeme '+tl(-bal),'warn'):pill('Ödeme tamam','ok')}</div>
   </div>`;
 }
+function stuAttendance(sid){
+  // öğrencinin güncel kurundaki ders günleri: bugüne kadar olanlar işaretlenebilir, bir sonraki ders bilgi olarak
+  const k = X.curKur[sid]; if(!k) return ''; const c = db.get('classes',k.class_id); if(!c) return '';
+  if(!(isAdmin() || c.instructor_id===ME.id)) return '';
+  const T = today(); let d = k.start_date; while(wday(d)!==c.weekday) d = addDays(d,1);
+  const dates = []; let next = null;
+  for(let i=0; i<12; i++){ const x = addDays(d,7*i); if(x > T){ next = x; break; } dates.push(x); }
+  const show = dates.slice(-6);
+  const others = (X.attByKur[k.id]||[]).filter(a=>a.class_id!==k.class_id || !show.includes(a.date));
+  const line = date => { const a = D.attendance.find(x=>x.student_id===sid && x.class_id===c.id && x.date===date); const st = a?.status;
+    const opt = (v,t,on) => `<button type="button" class="${on?'on-'+v:''}" data-act="mark" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
+    const by = a && !a.planned && a.by ? (a.by===c.instructor_id ? ' · eğitmen girdi' : ' · ofis girdi') : '';
+    let ctl;
+    if(a && isMoved(a)){ const t = a.link_id && db.get('attendance',a.link_id); ctl = `<span class="small">${t?`Telafi: ${fdate(t.date)} ${t.planned?'(planlı)':t.status==='yok'?'(gelmedi)':'✓'}`:`Telafi günü seçilmedi`}</span>${!t?`<button class="btn sm pri" data-act="plan" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi" data-from="${a.id}">Telafi günü seç</button>`:''}`; }
+    else ctl = `<div class="seg" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button></div>`;
+    return `<div class="item" style="flex-wrap:wrap;gap:6px"><div class="grow" style="min-width:120px"><div class="title">${fdateL(date)}</div><div class="small muted">${date===T?'bugün':''}${by}</div></div>${ctl}</div>`; };
+  return `<section class="card stack"><h3 style="margin:0">Yoklama · ${k.seq}. kur <span class="small muted">${esc(clsLabel(c))}</span></h3>
+    ${show.length?`<div class="list">${show.slice().reverse().map(line).join('')}</div>`:'<div class="empty">Kurun ilk dersi henüz gelmedi.</div>'}
+    ${others.length?`<div class="small muted">Diğer dersler: ${others.map(a=>`${fdate(a.date)} ${(a.kind==='ek'||a.status==='ek')?'hızlandırılmış':(a.kind==='telafi'||a.status==='telafi')?'telafi':''} ${a.planned?'planlı':a.status==='yok'?'gelmedi':'✓'}`).join(' · ')}</div>`:''}
+    ${next?`<div class="small muted">Sonraki ders: ${fdateL(next)} ${c.time}</div>`:''}</section>`;
+}
 function sheetStudent(id){
-  return () => {
+  const fn = () => {
     const s = db.get('students',id); if(!s) return '';
     const ks = X.kursOf(id).slice().reverse();
     const regs = D.registrations.filter(r=>r.student_id===id).sort(by('created_at')).reverse();
@@ -889,6 +915,7 @@ function sheetStudent(id){
       <button class="btn sm pri" data-act="newpay" data-id="${id}">+ Ödeme</button>
       ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>`:''}${isBoss()?`<button class="btn sm ghost" data-act="stulog" data-id="${id}">Geçmiş</button>`:''}
     </div>
+    ${stuAttendance(id)}
     <section class="card"><h3>Kurlar</h3><div class="list">
       ${ks.map(k=>{ const ki = X.kur[k.id]; const c = db.get('classes',k.class_id); const att = (X.attByKur[k.id]||[]);
         return `<div class="item" style="align-items:flex-start"><div class="grow">
@@ -902,6 +929,7 @@ function sheetStudent(id){
     <section class="card"><h3>Kayıtlar</h3><div class="list">${regs.map(r=>`<div class="item" style="flex-wrap:wrap"><div class="grow"><div class="title">${esc(PKG[r.package]?.ad||r.package)}${r.status==='iptal'?' '+pill('İptal'):''}</div><div class="small muted">${fdate(r.created_at)} · ödenen ${tl(X.regPaid[r.id])}</div></div><span class="money">${tl(r.price)}</span>${admin && r.status!=='iptal'?`<button class="btn sm" data-act="editreg" data-id="${r.id}">Kaydı düzelt</button>`:''}</div>`).join('')}</div></section>
     <section class="card"><h3>Ödemeler</h3>${pays.length?`<div class="list">${pays.map(payRow).join('')}</div>`:'<div class="empty">Henüz ödeme yok.</div>'}</section>`;
   };
+  fn._cls = true; return fn;
 }
 function payRow(p){
   const st = p.method==='elden' ? (p.handed==='yok'?pill(usName(p.holder_id)+' elinde','warn'):p.handed==='teslim_edildi'?pill('Teslim edildi, onay bekliyor','acc'):pill('Kasada','ok')) : '';
@@ -1949,6 +1977,8 @@ document.addEventListener('click', async e => {
       await db.del('payments', p.id);
       if(tx) await db.upd('bank_txs', tx.id, {status:'bekliyor', student_id:null, payment_id:null});
       ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast(tx ? 'Ödeme silindi, havale tekrar eşleşme bekliyor' : 'Ödeme silindi'); break; }
+    case 'stuf': ui.stuF = el.dataset.k; render(); break;
+    case 'stubr': ui.stuBr = id; render(); break;
     case 'payt': ui.payTab = el.dataset.k; render(); break;
     case 'day': ui.day = +el.dataset.n===0 ? today() : addDays(ui.day, +el.dataset.n); render(); break;
     case 'openclass': ui.openClass = ui.openClass===id ? null : id; render(); break;
