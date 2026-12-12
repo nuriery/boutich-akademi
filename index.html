@@ -1088,7 +1088,7 @@ function rosterRow(r, c, date){
   const a = r.att, st = a?.status;
   const opt = (v,t,on) => `<button type="button" class="${on?'on-'+v:''}" data-act="mark" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
   const head = (tag) => `<div class="grow" style="min-width:150px"><div class="title">${esc(s.name)} ${tag||''}</div>
-      <div class="small muted row" style="gap:6px">${r.k.seq}. kur ${stitches(ki.lessons)} ${bal>0?`<span style="color:var(--bad)">· ${tl(bal)} borç</span>`:''}</div></div>`;
+      <div class="small muted row" style="gap:6px">${r.k.seq}. kur ${stitches(ki.lessons)} ${ki.lessons}/${DERS_PER_KUR} ders ${bal>0?`<span style="color:var(--bad)">· ${tl(bal)} borç</span>`:''}</div></div>`;
   if(r.guest){
     const kindTxt = a.kind==='ek' ? 'Hızlandırılmış' : 'Telafi';
     const came = !a.planned && (st==='telafi'||st==='ek'), miss = !a.planned && st==='yok';
