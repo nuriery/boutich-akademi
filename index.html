@@ -524,6 +524,10 @@ const ui = { sheet:null, leadFilter:'aktif', stuQ:'', payTab:'borc', bankTab:'be
 const ROLE = {admin:'Yönetici', staff:'Kayıt takip sorumlusu', instructor:'Eğitmen'};
 const isAdmin = () => ME?.role==='admin' || ME?.role==='staff';   // ofis ekranlarını görür
 const isBoss = () => ME?.role==='admin';                          // para, hakediş, ayarlar
+const OWNER_ID = 'u-nurettin';                                    // 3 günden eski ödemeleri düzeltebilen tek kişi
+const PAY_FIX_DAYS = 3;
+const payAgeOk = p => !p.created_at || (Date.now() - new Date(p.created_at).getTime()) < PAY_FIX_DAYS*864e5;
+const canFixPay = p => !!ME && (ME.id===OWNER_ID || (payAgeOk(p) && (isAdmin() || (p.method==='elden' && p.holder_id===ME.id && p.handed==='yok'))));
 const BOSS_ONLY = ['raporlar','hakedis','gelirgider','ekip','ayarlar','gecmis'];
 const ROUTES_ADMIN = [
   ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
@@ -893,7 +897,8 @@ function sheetStudent(id){
 }
 function payRow(p){
   const st = p.method==='elden' ? (p.handed==='yok'?pill(usName(p.holder_id)+' elinde','warn'):p.handed==='teslim_edildi'?pill('Teslim edildi, onay bekliyor','acc'):pill('Kasada','ok')) : '';
-  return `<div class="item"><div class="grow"><div class="title">${esc(stName(p.student_id))}</div><div class="small muted">${fdate(p.date)} · ${METHOD[p.method]}${p.note?' · '+esc(p.note):''}</div></div><div class="stack" style="align-items:flex-end;gap:4px"><span class="money">${tl(p.amount)}</span>${st}</div></div>`;
+  const fix = canFixPay(p);
+  return `<div class="item${fix?' tap':''}"${fix?` data-act="editpay" data-id="${p.id}" title="Düzeltmek için dokunun"`:''}><div class="grow"><div class="title">${esc(stName(p.student_id))}</div><div class="small muted">${fdate(p.date)} · ${METHOD[p.method]}${p.note?' · '+esc(p.note):''}</div></div><div class="stack" style="align-items:flex-end;gap:4px"><span class="money">${tl(p.amount)}</span>${st}</div></div>`;
 }
 function sheetRegister(opts={}){
   const d = ui.draft.reg ||= (()=>{ const l = opts.leadId ? db.get('leads',opts.leadId) : null; const st = opts.studentId ? db.get('students',opts.studentId) : null; const cls = st ? X.studentClass(st.id) : null;
@@ -1014,13 +1019,16 @@ function vOdemeler(){
   ${tab==='borc' ? `<section class="card">${debtors.length?`<div class="list">${debtors.map(({s,bal})=>{ const k = X.curKur[s.id]; const ki = k?X.kur[k.id]:null; return `<div class="item tap" data-act="student" data-id="${s.id}"><div class="grow"><div class="title">${esc(s.name)}</div><div class="small muted num">${esc(phoneFmt(s.phone))} · ${esc(clsLabel(X.studentClass(s.id)))}</div>${ki?`<div class="small muted">${ki.lessons}/${DERS_PER_KUR} ders yapıldı</div>`:''}</div><span class="money" style="color:var(--bad)">${tl(bal)}</span></div>`; }).join('')}</div>`:'<div class="empty">Herkesin ödemesi tamam.</div>'}</section>`
   : `<section class="card"><div class="list">${pays.slice(0,60).map(payRow).join('')}</div></section>`}`;
 }
-function sheetPay(studentId){
-  const d = ui.draft.pay ||= {student_id:studentId||'', amount:'', date:today(), method: isAdmin()?'havale':'elden', holder_id:ME.id, note:''};
+function sheetPay(studentId, payId){
+  const P0 = payId ? db.get('payments',payId) : null;
+  const d = ui.draft.pay ||= P0 ? {editId:P0.id, student_id:P0.student_id, amount:String(P0.amount), date:P0.date, method:P0.method, holder_id:P0.holder_id||ME.id, note:P0.note||''} : {student_id:studentId||'', amount:'', date:today(), method: isAdmin()?'havale':'elden', holder_id:ME.id, note:''};
   return () => {
+    const editing = !!d.editId;
     const myStudents = isAdmin() ? D.students : D.students.filter(s=>{ const c = X.studentClass(s.id); return c && c.instructor_id===ME.id; });
     const bal = d.student_id ? X.balance(d.student_id) : 0;
     return `
-    <div class="sheet-h"><h2>Ödeme gir</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="sheet-h"><h2>${editing?'Ödemeyi düzelt':'Ödeme gir'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    ${editing?`<div class="small muted">Girilen ödemeyi ${PAY_FIX_DAYS} gün içinde düzeltebilirsiniz. Daha eski ödemeleri sadece ${esc(usName(OWNER_ID)||'Nurettin')} düzeltebilir. Her değişiklik Hareket geçmişi'ne yazılır.</div>`:''}
     <form class="stack" data-form="pay">
       <label class="f">Öğrenci<select id="pay-stu" name="student_id" required data-change="payf"><option value="">Seçin</option>${myStudents.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(s=>`<option value="${s.id}" ${d.student_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
       ${d.student_id?`<div class="small muted">Kalan borç: <b>${tl(bal)}</b></div>`:''}
@@ -1031,7 +1039,7 @@ function sheetPay(studentId){
         ${d.method==='elden'?`<label class="f">Parayı kim aldı<select id="pay-holder" name="holder_id">${D.users.filter(u=>u.role!=='student' && (isAdmin()||u.id===ME.id)).map(u=>`<option value="${u.id}" ${d.holder_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`:''}
       </div>
       <label class="f">Not<input id="pay-note" name="note" value="${esc(d.note)}" placeholder="Örn: 2. hafta taksiti"></label>
-      <div class="row"><button class="btn pri" type="submit">Kaydet</button></div>
+      <div class="row"><button class="btn pri" type="submit">Kaydet</button>${editing?`<button class="btn" type="button" data-act="delpay" data-id="${d.editId}" style="color:var(--bad)">Ödemeyi sil</button>`:''}</div>
     </form>`;
   };
 }
@@ -1911,6 +1919,13 @@ document.addEventListener('click', async e => {
       await db.upd('registrations',id,{status:'iptal'}); for(const k of ks) await db.upd('kurs',k.id,{status:'iptal'}); await renumberKurs(r.student_id); X = derive(); const mv = await movePaysFromCancelled(r.student_id);
       ui.draft = {}; open(sheetStudent(r.student_id)); toast(mv ? 'Kayıt iptal edildi, ödemeleri diğer kaydına aktarıldı' : 'Kayıt iptal edildi'); break; }
     case 'newpay': ui.draft = {}; open(sheetPay(id)); break;
+    case 'editpay': { const p = db.get('payments',id); if(!p) break; if(!canFixPay(p)){ toast(`Bu ödeme ${PAY_FIX_DAYS} günden eski. Düzeltmek için ${usName(OWNER_ID)||'Nurettin'} ile görüşün.`); break; } ui.draft = {}; open(sheetPay(p.student_id, p.id)); break; }
+    case 'delpay': { const p = db.get('payments',id); if(!p || !canFixPay(p)) break;
+      if(!confirm(`${stName(p.student_id)} öğrencisinin ${fdate(p.date)} tarihli ${tl(p.amount)} ödemesi silinsin mi?`)) break;
+      const sid = p.student_id; const tx = p.bank_tx_id ? db.get('bank_txs',p.bank_tx_id) : D.bank_txs.find(t=>t.payment_id===p.id);
+      await db.del('payments', p.id);
+      if(tx) await db.upd('bank_txs', tx.id, {status:'bekliyor', student_id:null, payment_id:null});
+      ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast(tx ? 'Ödeme silindi, havale tekrar eşleşme bekliyor' : 'Ödeme silindi'); break; }
     case 'payt': ui.payTab = el.dataset.k; render(); break;
     case 'day': ui.day = +el.dataset.n===0 ? today() : addDays(ui.day, +el.dataset.n); render(); break;
     case 'openclass': ui.openClass = ui.openClass===id ? null : id; render(); break;
@@ -2065,6 +2080,13 @@ document.addEventListener('submit', async e => {
   if(kind==='pay'){
     const d = ui.draft.pay; for(const [k,v] of fd) d[k]=v;
     const amt = +d.amount; if(!(amt>0) || !d.student_id){ toast('Öğrenci ve tutar gerekli'); return; }
+    if(d.editId){ const p = db.get('payments',d.editId); if(!p || !canFixPay(p)){ toast(`Bu ödeme ${PAY_FIX_DAYS} günden eski, düzeltilemez`); return; }
+      const elden = d.method==='elden'; const holder = elden ? (d.holder_id||p.holder_id||ME.id) : null; const holderAdmin = elden && ['admin','staff'].includes(db.get('users',holder)?.role);
+      const patch = {student_id:d.student_id, amount:amt, date:d.date||p.date, method:d.method, note:d.note||''};
+      if(d.student_id!==p.student_id){ X = derive(); patch.registration_id = openReg(d.student_id)?.id || null; }
+      if(elden!==(p.method==='elden') || holder!==p.holder_id){ patch.holder_id = holder; patch.handed = elden ? (holderAdmin?'onaylandi':'yok') : null; if(!elden){ patch.handed_to = null; patch.handed_at = null; } }
+      await db.upd('payments', p.id, patch);
+      const sid = d.student_id; ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast('Ödeme düzeltildi'); return; }
     X = derive(); const reg = openReg(d.student_id);
     { const bal = X.balance(d.student_id); if(amt > bal && !confirm(bal>0 ? `Öğrencinin borcu ${tl(bal)}. ${tl(amt)} girerseniz ${tl(amt-bal)} fazla ödeme olur. Devam edilsin mi?` : `Öğrencinin borcu yok. ${tl(amt)} fazla ödeme olarak kaydedilsin mi?`)) return; }
     const elden = d.method==='elden'; const holder = elden ? (d.holder_id||ME.id) : null; const holderAdmin = elden && ['admin','staff'].includes(db.get('users',holder)?.role);
