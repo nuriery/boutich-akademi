@@ -1019,7 +1019,7 @@ function sheetEditStudent(id){
     <label class="f">Şube<select id="stu-branch" name="branch_id">${D.branches.map(b=>`<option value="${b.id}" ${s.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
     <label class="f">Notlar<textarea id="stu-notes" name="notes">${esc(s.notes||'')}</textarea></label>
     <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${id}">Vazgeç</button></div>
-    ${isAdmin()?`<div class="small muted" style="margin-top:10px">Yanlış girilen öğrenci: yoklaması ve ödemesi yoksa tamamen silinebilir.</div><div class="row"><button class="btn sm ghost danger" type="button" data-act="delstudent" data-id="${id}">Öğrenciyi sil</button></div>`:''}
+    ${isAdmin()?`<div class="small muted" style="margin-top:10px">Yanlış ya da çift girilen öğrenci: önce kaydını iptal edin, ödemesi yoksa buradan tamamen silinebilir.</div><div class="row"><button class="btn sm ghost danger" type="button" data-act="delstudent" data-id="${id}">Öğrenciyi sil</button></div>`:''}
   </form>`;
 }
 function regKurs(rid){ return D.kurs.filter(k=>k.registration_id===rid && k.status!=='iptal').sort((a,b)=>a.idx-b.idx); }
@@ -2020,9 +2020,12 @@ document.addEventListener('click', async e => {
       ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast(tx ? 'Ödeme silindi, havale tekrar eşleşme bekliyor' : 'Ödeme silindi'); break; }
     case 'kuratt': open(sheetKurAtt(id)); break;
     case 'delstudent': { if(!isAdmin()) break; const st = db.get('students',id); if(!st) break;
-      const att = D.attendance.filter(a=>a.student_id===id).length, pay = D.payments.filter(p=>p.student_id===id).length;
-      if(att || pay){ toast(`Bu öğrencinin ${att?att+' yoklaması':''}${att&&pay?' ve ':''}${pay?pay+' ödemesi':''} var, silinemez. Ödemeyi düzeltin ya da kaydı iptal edin.`); break; }
-      if(!confirm(`${st.name} ve tüm kayıtları silinsin mi? Bu işlem geri alınamaz (Hareket geçmişinde kaydı kalır).`)) break;
+      // iptal edilmiş kayıtların yoklamaları silmeye engel değil (yanlış/çift açılmış öğrenci); aktif kayıttaki yoklama ve her türlü ödeme engel
+      const liveAtt = D.attendance.filter(a=>a.student_id===id && db.get('kurs',a.kur_id)?.status!=='iptal').length, pay = D.payments.filter(p=>p.student_id===id).length;
+      if(liveAtt || pay){ toast(`Bu öğrencinin ${liveAtt?liveAtt+' yoklaması':''}${liveAtt&&pay?' ve ':''}${pay?pay+' ödemesi':''} var, silinemez. Önce kaydı iptal edin${pay?', ödemeyi düzeltin':''}.`); break; }
+      const deadAtt = D.attendance.filter(a=>a.student_id===id);
+      if(!confirm(`${st.name} ve tüm kayıtları${deadAtt.length?` (iptal edilmiş kurdaki ${deadAtt.length} yoklama dahil)`:''} silinsin mi? Bu işlem geri alınamaz (Hareket geçmişinde kaydı kalır).`)) break;
+      for(const a of deadAtt) await db.del('attendance', a.id);
       for(const k of D.kurs.filter(k=>k.student_id===id)) await db.del('kurs', k.id);
       for(const r of D.registrations.filter(r=>r.student_id===id)) await db.del('registrations', r.id);
       for(const l of D.leads.filter(l=>l.student_id===id)) await db.upd('leads', l.id, {student_id:null});
