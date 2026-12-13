@@ -1019,6 +1019,7 @@ function sheetEditStudent(id){
     <label class="f">Şube<select id="stu-branch" name="branch_id">${D.branches.map(b=>`<option value="${b.id}" ${s.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
     <label class="f">Notlar<textarea id="stu-notes" name="notes">${esc(s.notes||'')}</textarea></label>
     <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${id}">Vazgeç</button></div>
+    ${isAdmin()?`<div class="small muted" style="margin-top:10px">Yanlış girilen öğrenci: yoklaması ve ödemesi yoksa tamamen silinebilir.</div><div class="row"><button class="btn sm ghost danger" type="button" data-act="delstudent" data-id="${id}">Öğrenciyi sil</button></div>`:''}
   </form>`;
 }
 function regKurs(rid){ return D.kurs.filter(k=>k.registration_id===rid && k.status!=='iptal').sort((a,b)=>a.idx-b.idx); }
@@ -2014,6 +2015,15 @@ document.addEventListener('click', async e => {
       if(tx) await db.upd('bank_txs', tx.id, {status:'bekliyor', student_id:null, payment_id:null});
       ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast(tx ? 'Ödeme silindi, havale tekrar eşleşme bekliyor' : 'Ödeme silindi'); break; }
     case 'kuratt': open(sheetKurAtt(id)); break;
+    case 'delstudent': { if(!isAdmin()) break; const st = db.get('students',id); if(!st) break;
+      const att = D.attendance.filter(a=>a.student_id===id).length, pay = D.payments.filter(p=>p.student_id===id).length;
+      if(att || pay){ toast(`Bu öğrencinin ${att?att+' yoklaması':''}${att&&pay?' ve ':''}${pay?pay+' ödemesi':''} var, silinemez. Ödemeyi düzeltin ya da kaydı iptal edin.`); break; }
+      if(!confirm(`${st.name} ve tüm kayıtları silinsin mi? Bu işlem geri alınamaz (Hareket geçmişinde kaydı kalır).`)) break;
+      for(const k of D.kurs.filter(k=>k.student_id===id)) await db.del('kurs', k.id);
+      for(const r of D.registrations.filter(r=>r.student_id===id)) await db.del('registrations', r.id);
+      for(const l of D.leads.filter(l=>l.student_id===id)) await db.upd('leads', l.id, {student_id:null});
+      for(const t of D.bank_txs.filter(t=>t.student_id===id)) await db.upd('bank_txs', t.id, {student_id:null, status:'bekliyor', payment_id:null});
+      await db.del('students', id); close(); toast('Öğrenci silindi'); break; }
     case 'cancelday': { if(!isAdmin()) break; const cid = el.dataset.c, d = el.dataset.d; const c = db.get('classes',cid); if(!c || cancelOf(cid,d)) break;
       const rows = D.attendance.filter(a=>a.class_id===cid && a.date===d);
       if(rows.some(a=>a.link_id || a.kind)){ toast('Bu güne telafi/hızlandırılmış ders planlı. Önce onları başka güne alın.'); break; }
@@ -2154,6 +2164,9 @@ document.addEventListener('submit', async e => {
       const already = d.studentId && X.curKur[d.studentId]?.class_id===c.id;
       if(!already){ const pk = peakLoad(c.id, st0, PKG[d.package].kur*DERS_PER_KUR); if(pk.n>=maxCap()){ toast(`${fdate(pk.week)} haftasında bu sınıfta ${pk.n} kişi var, daha fazla alınamaz`); return; } } }
     let st;
+    if(!d.studentId){ // aynı telefonla kayıtlı öğrenci varsa yeni kişi açma, onun kaydına ekle
+      const ph = (d.phone||'').replace(/\D/g,'').slice(-10); const dup = ph.length>=10 && D.students.find(x=>(x.phone||'').replace(/\D/g,'').slice(-10)===ph);
+      if(dup){ if(!confirm(`${dup.name} bu telefonla zaten kayıtlı. Yeni kayıt onun üzerine eklensin mi?\n(İptal derseniz hiçbir şey kaydedilmez.)`)) return; d.studentId = dup.id; } }
     if(d.studentId){ st = db.get('students',d.studentId); }
     else st = await db.ins('students',{created_at:today(),name:d.name.trim(),phone:(d.phone||'').replace(/\s/g,''),payer_names:'',branch_id:d.branch_id,notes:d.notes||'',lead_id:d.leadId,user_id:null});
     const P = PKG[d.package]; const price = d.price ?? P.fiyat;
