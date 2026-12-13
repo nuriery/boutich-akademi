@@ -1386,14 +1386,24 @@ function vKasa(){
   const done = cash.filter(p=>p.handed==='onaylandi').sort(by('date')).reverse();
   return `
   <h1>Kasa</h1>
-  <div class="hint">Eğitmenler elden aldıkları parayı girer. Size verdiklerinde "Teslim ettim" derler, siz burada "Teslim aldım" diye onaylarsınız.</div>
+  <div class="hint">Eğitmenler elden aldıkları parayı girer. Size verdiklerinde "Teslim ettim" derler, siz burada "Teslim aldım" diye onaylarsınız. Eğitmen "Teslim ettim" demeden parayı aldıysanız "Henüz teslim edilmemiş" listesinden hocanın yanındaki "Teslim aldım" ile girebilirsiniz.</div>
   <section class="card"><div class="row between"><h2>Onayınızı bekleyen teslimler</h2>${wait.length?`<button class="btn sm pri" data-act="confirmall">Hepsini teslim aldım</button>`:''}</div>
     ${wait.length?`<div class="list">${wait.map(p=>`<div class="item"><div class="grow"><div class="title">${esc(usName(p.holder_id))} → ${esc(usName(p.handed_to)||'yönetici')}</div><div class="small muted">${esc(stName(p.student_id))} · ${fdate(p.date)}</div></div><span class="money">${tl(p.amount)}</span><button class="btn sm" data-act="confirm" data-id="${p.id}">Teslim aldım</button></div>`).join('')}</div>`:'<div class="empty">Bekleyen teslim yok.</div>'}
   </section>
   <section class="card"><h2>Henüz teslim edilmemiş</h2>
-    ${Object.keys(byHolder).length?`<div class="list">${Object.entries(byHolder).map(([h,ps])=>`<div class="item"><div class="grow"><div class="title">${esc(usName(h))}</div><div class="small muted">${ps.map(p=>esc(stName(p.student_id).replace(/\s*\(örnek\)/,''))+' '+tl(p.amount)).join(' · ')}</div></div><span class="money">${tl(sum(ps,p=>+p.amount))}</span></div>`).join('')}</div>`:'<div class="empty">Herkes teslim etmiş.</div>'}
+    ${Object.keys(byHolder).length?`<div class="list">${Object.entries(byHolder).map(([h,ps])=>`<div class="item"><div class="grow"><div class="title">${esc(usName(h))}</div><div class="small muted">${ps.map(p=>esc(stName(p.student_id).replace(/\s*\(örnek\)/,''))+' '+tl(p.amount)).join(' · ')}</div></div><div class="stack" style="align-items:flex-end;gap:4px"><span class="money">${tl(sum(ps,p=>+p.amount))}</span><button class="btn sm pri" data-act="takecash" data-id="${h}">Teslim aldım</button></div></div>`).join('')}</div>`:'<div class="empty">Herkes teslim etmiş.</div>'}
   </section>
   <section class="card"><h2>Kasaya girenler</h2>${done.length?`<div class="list">${done.slice(0,20).map(payRow).join('')}</div>`:'<div class="empty">Henüz yok.</div>'}</section>`;
+}
+function sheetTakeCash(holder){
+  const fn = () => { const ps = D.payments.filter(p=>p.method==='elden' && p.holder_id===holder && (p.handed==='yok' || p.handed==='teslim_edildi')).sort(by('date'));
+    return `<div class="sheet-h"><h2>${esc(usName(holder))} hocadan teslim al</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">Aldığınız paraya karşılık gelen ödemeleri işaretleyin. Seçilenler kasaya geçer, kalanlar hocanın elinde görünmeye devam eder.</div>
+    <form class="stack" data-form="takecash" data-id="${holder}">
+      ${ps.length?`<div class="list">${ps.map(p=>`<label class="item" style="gap:10px;cursor:pointer"><input type="checkbox" name="p" value="${p.id}" checked data-change="takesum" data-amt="${p.amount}" style="width:22px;height:22px"><div class="grow"><div class="title">${esc(stName(p.student_id))}</div><div class="small muted">${fdate(p.date)}${p.note?' · '+esc(p.note):''}</div></div><span class="money">${tl(p.amount)}</span></label>`).join('')}</div>`:'<div class="empty">Hocanın elinde para yok.</div>'}
+      <div class="row between"><b>Teslim alınan: <span id="take-sum">${tl(sum(ps,p=>+p.amount))}</span></b><button class="btn pri" type="submit">Teslim aldım</button></div>
+    </form>`; };
+  return fn;
 }
 function vKasam(){
   const mine = D.payments.filter(p=>p.method==='elden' && p.holder_id===ME.id).sort(by('date')).reverse();
@@ -2092,6 +2102,7 @@ document.addEventListener('click', async e => {
     case 'griddetail': ui.draft = {}; open(sheetClassWeek(id, el.dataset.d)); break;
     case 'gridpick': ui.draft = {}; open(sheetRegister({classId:id, date:el.dataset.d})); break;
     case 'editclass': open(sheetClass(id)); break;
+    case 'takecash': open(sheetTakeCash(id)); break;
     case 'confirm': await db.upd('payments',id,{handed:'onaylandi',confirmed_by:ME.id}); render(); toast('Kasaya alındı'); break;
     case 'confirmall': for(const p of D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi')) await db.upd('payments',p.id,{handed:'onaylandi',confirmed_by:ME.id}); render(); toast('Hepsi kasaya alındı'); break;
     case 'handover': open(sheetHandover()); break;
@@ -2145,6 +2156,7 @@ document.addEventListener('change', async e => {
     if(el.name==='class_id' && d.start_date){ const c = db.get('classes',d.class_id); let x = d.start_date; for(let i=0;i<7 && wday(x)!==c.weekday;i++) x = addDays(x,1); d.start_date = x; }
     render(); return; }
   if(a==='regf'){ const d = ui.draft.reg; const f = el.closest('form'); collectReg(f,d); if(el.name==='package') d.price = null; if(el.name==='branch_id') d.class_id=''; if(el.name==='class_id') d.start_date=''; render(); return; }
+  if(a==='takesum'){ const f = el.closest('form'); const t = [...f.querySelectorAll('input[name=p]:checked')].reduce((x,i)=>x+(+i.dataset.amt||0),0); const o = f.querySelector('#take-sum'); if(o) o.textContent = tl(t); return; }
   if(a==='leadphone'){ collectLeadDraft(el.closest('form')); render(); return; }
   if(a==='payf'){ const d = ui.draft.pay; const fd = new FormData(el.closest('form')); for(const [k,v] of fd) d[k]=v; render(); return; }
   if(a==='txpick'){ if(el.value){ await matchTx(db.get('bank_txs',el.dataset.id), el.value); render(); toast('Ödeme öğrenciye işlendi'); } return; }
@@ -2242,6 +2254,9 @@ document.addEventListener('submit', async e => {
     toast(elden && !holderAdmin ? 'Ödeme girildi. Teslim edince "Teslim ettim" deyin.' : 'Ödeme kaydedildi');
   }
   if(kind==='class'){ const row = {branch_id:fd.get('branch_id'),weekday:+fd.get('weekday'),time:fd.get('time'),level:fd.get('level'),instructor_id:fd.get('instructor_id'),capacity:+fd.get('capacity')||5,active:!!fd.get('active')}; if(id) await db.upd('classes',id,row); else await db.ins('classes',row); close(); toast('Sınıf kaydedildi'); }
+  if(kind==='takecash'){ if(!isAdmin()) return; const ids = fd.getAll('p'); if(!ids.length){ toast('Ödeme seçin'); return; }
+    let t = 0; for(const pid of ids){ const p = db.get('payments',pid); if(!p) continue; t += +p.amount; await db.upd('payments',pid,{handed:'onaylandi',handed_to:p.handed_to||ME.id,handed_at:p.handed_at||today(),confirmed_by:ME.id}); }
+    close(); toast(`${usName(id)} hocadan ${tl(t)} kasaya alındı`); }
   if(kind==='handover'){ const ids = fd.getAll('p'); const to = fd.get('to'); for(const pid of ids) await db.upd('payments',pid,{handed:'teslim_edildi',handed_to:to,handed_at:today()}); close(); toast(`${usName(to)} onaylayınca kasaya geçecek`); }
   if(kind==='bank'){ const list = parseBank(fd.get('raw')||''); if(!list.length){ toast('Mailde tutar ve gönderen bulunamadı. Metnin tamamını yapıştırın.'); return; } const r = await addBankTxs(list); close(); ui.bankTab = r.unmatched ? 'bekliyor' : 'eslesti'; render(); toast(`${list.length} işlem okundu: ${r.matched} eşleşti, ${r.unmatched} eşleşmedi${r.ignored?', '+r.ignored+' eğitim dışı':''}`); }
   if((kind==='user'||kind==='staff') && !String(fd.get('name')||'').trim()){ toast('Ad soyad yazın'); return; }
