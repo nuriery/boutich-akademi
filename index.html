@@ -1555,9 +1555,9 @@ function vGelirGider(){
   const exp = D.expenses.filter(e=>month(e.date)===m);
   const tInc = sum(inc,p=>+p.amount), tPay = sum(pay,p=>+p.amount), tExp = sum(exp,e=>+e.amount);
   const net = tInc - tPay - tExp;
-  const byMethod = Object.keys(METHOD).map(k=>[METHOD[k], sum(inc.filter(p=>p.method===k),p=>+p.amount)]).filter(x=>x[1]);
+  const byMethod = Object.keys(METHOD).map(k=>[METHOD[k], sum(inc.filter(p=>p.method===k),p=>+p.amount), k, inc.filter(p=>p.method===k).length]).filter(x=>x[1]);
   const byBranch = D.branches.map(b=>{ const bi = sum(inc.filter(p=>db.get('students',p.student_id)?.branch_id===b.id),p=>+p.amount); const be = sum(exp.filter(e=>e.branch_id===b.id),e=>+e.amount); return [b.name,bi,be]; });
-  const byCat = GIDER.map(c=>[c, sum(exp.filter(e=>e.category===c),e=>+e.amount)]).filter(x=>x[1]);
+  const byCat = GIDER.map(c=>[c, sum(exp.filter(e=>e.category===c),e=>+e.amount), exp.filter(e=>e.category===c).length]).filter(x=>x[1]);
   const mx = Math.max(tInc, tPay+tExp, 1);
   const bar = (v,col) => `<div style="height:10px;border-radius:5px;background:var(--surface2);overflow:hidden"><div style="width:${Math.round(v/mx*100)}%;height:100%;background:${col}"></div></div>`;
   const rows = [...inc.map(p=>({d:p.date,t:'Gelir',n:stName(p.student_id)+' · '+METHOD[p.method],a:+p.amount})), ...pay.map(p=>({d:p.date,t:'Gider',n:'Eğitmen hakedişi · '+usName(p.instructor_id),a:-p.amount})), ...exp.map(e=>({d:e.date,t:'Gider',n:e.category+(e.branch_id?' · '+brName(e.branch_id):'')+(e.note?' · '+e.note:''),a:-e.amount,id:e.id}))].sort((a,b)=>b.d.localeCompare(a.d));
@@ -1572,13 +1572,28 @@ function vGelirGider(){
   <div class="grid2">
     <section class="card"><h2>Şubelere göre</h2><div class="scroll"><table class="tbl"><thead><tr><th>Şube</th><th class="r">Gelir</th><th class="r">Gider</th></tr></thead><tbody>${byBranch.map(([n,i,e])=>`<tr><td>${esc(n)}</td><td class="r num">${tl(i)}</td><td class="r num">${tl(e)}</td></tr>`).join('')}<tr><td class="muted">Genel (şubesiz)</td><td></td><td class="r num">${tl(sum(exp.filter(e=>!e.branch_id),e=>+e.amount)+tPay)}</td></tr></tbody></table></div><div class="small muted">Hakediş ödemeleri genel gidere yazılır.</div></section>
     <section class="card"><h2>Dağılım</h2><div class="list">
-      ${byMethod.map(([n,v])=>`<div class="item"><span class="grow">${n}</span><span class="money">${tl(v)}</span></div>`).join('')}
-      ${tPay?`<div class="item"><span class="grow">Eğitmen hakedişleri</span><span class="money" style="color:var(--bad)">−${tl(tPay)}</span></div>`:''}
-      ${byCat.map(([n,v])=>`<div class="item"><span class="grow">${n}</span><span class="money" style="color:var(--bad)">−${tl(v)}</span></div>`).join('')}
+      ${byMethod.map(([n,v,k,c])=>`<div class="item tap" data-act="gglist" data-k="m" data-v="${k}"><span class="grow">${n} <span class="small muted">(${c})</span></span><span class="money">${tl(v)}</span><span aria-hidden="true" class="muted">›</span></div>`).join('')}
+      ${tPay?`<div class="item tap" data-act="gglist" data-k="h" data-v=""><span class="grow">Eğitmen hakedişleri <span class="small muted">(${pay.length})</span></span><span class="money" style="color:var(--bad)">−${tl(tPay)}</span><span aria-hidden="true" class="muted">›</span></div>`:''}
+      ${byCat.map(([n,v,c])=>`<div class="item tap" data-act="gglist" data-k="c" data-v="${esc(n)}"><span class="grow">${n} <span class="small muted">(${c})</span></span><span class="money" style="color:var(--bad)">−${tl(v)}</span><span aria-hidden="true" class="muted">›</span></div>`).join('')}
+      ${byMethod.length||byCat.length||tPay?'<div class="small muted">Satıra dokunun, girişler tek tek açılır.</div>':''}
       ${!byMethod.length && !byCat.length && !tPay ? '<div class="empty">Bu ay hareket yok.</div>':''}
     </div></section>
   </div>
   <section class="card"><h2>Hareketler</h2>${rows.length?`<div class="list">${rows.map(r=>`<div class="item"><div class="grow"><div class="title">${esc(r.n)}</div><div class="small muted">${fdate(r.d)} · ${r.t}</div></div><span class="money" style="color:${r.a>=0?'var(--ok)':'var(--bad)'}">${r.a<0?'−':'+'}${tl(Math.abs(r.a))}</span>${r.id?`<button class="btn sm ghost danger" data-act="delexp" data-id="${r.id}" aria-label="Gideri sil">Sil</button>`:''}</div>`).join('')}</div>`:'<div class="empty">Bu ay hareket yok.</div>'}</section>`;
+}
+function sheetGGList(kind, val, m){
+  return () => {
+    let title, total, body;
+    if(kind==='m'){ const L = D.payments.filter(p=>month(p.date)===m && p.method===val).sort((a,b)=>b.date.localeCompare(a.date)); title = METHOD[val]; total = sum(L,p=>+p.amount);
+      body = L.length?`<div class="list">${L.map(payRow).join('')}</div>`:'<div class="empty">Giriş yok.</div>'; }
+    else if(kind==='h'){ const L = D.payouts.filter(p=>month(p.date)===m).sort((a,b)=>b.date.localeCompare(a.date)); title = 'Eğitmen hakedişleri'; total = -sum(L,p=>+p.amount);
+      body = L.length?`<div class="list">${L.map(p=>`<div class="item"><div class="grow"><div class="title">${esc(usName(p.instructor_id))}</div><div class="small muted">${fdate(p.date)}${p.month?' · '+esc(monthName(p.month))+' hakedişi':''}${p.note?' · '+esc(p.note):''}</div></div><span class="money" style="color:var(--bad)">−${tl(p.amount)}</span></div>`).join('')}</div>`:'<div class="empty">Giriş yok.</div>'; }
+    else { const L = D.expenses.filter(e=>month(e.date)===m && e.category===val).sort((a,b)=>b.date.localeCompare(a.date)); title = val; total = -sum(L,e=>+e.amount);
+      body = L.length?`<div class="list">${L.map(e=>`<div class="item"><div class="grow"><div class="title">${esc(e.note||e.category)}</div><div class="small muted">${fdate(e.date)}${e.branch_id?' · '+esc(brName(e.branch_id)):''}${e.by?' · '+esc(usName(e.by)):''}</div></div><span class="money" style="color:var(--bad)">−${tl(e.amount)}</span></div>`).join('')}</div>`:'<div class="empty">Giriş yok.</div>'; }
+    return `<div class="sheet-h"><h2>${esc(title)} · ${esc(monthName(m))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="row between"><span class="small muted">Toplam</span><span class="money" style="font-size:1.2rem;color:${total>=0?'var(--ok)':'var(--bad)'}">${total<0?'−':''}${tl(Math.abs(total))}</span></div>
+    <section class="card">${body}</section>`;
+  };
 }
 /* ---------- RAPORLAR ---------- */
 const ATT_BASE = ['var','telafi','yok'];          // ek ders oranı bozmasın
@@ -2103,6 +2118,7 @@ document.addEventListener('click', async e => {
     case 'gridpick': ui.draft = {}; open(sheetRegister({classId:id, date:el.dataset.d})); break;
     case 'editclass': open(sheetClass(id)); break;
     case 'takecash': open(sheetTakeCash(id)); break;
+    case 'gglist': open(sheetGGList(el.dataset.k, el.dataset.v, ui.ggMonth || month(today()))); break;
     case 'confirm': await db.upd('payments',id,{handed:'onaylandi',confirmed_by:ME.id}); render(); toast('Kasaya alındı'); break;
     case 'confirmall': for(const p of D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi')) await db.upd('payments',p.id,{handed:'onaylandi',confirmed_by:ME.id}); render(); toast('Hepsi kasaya alındı'); break;
     case 'handover': open(sheetHandover()); break;
