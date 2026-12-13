@@ -1282,6 +1282,9 @@ async function mark(kurId, classId, v){
   const ex = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date);
   if(ex && isMoved(ex)){ const t = db.get('attendance',ex.link_id); if(t && !t.planned){ toast('Telafi dersi işaretlenmiş, önce onu geri alın'); return; } if(t) await db.del('attendance',t.id); await db.upd('attendance',ex.id,{status:v,kind:null,link_id:null,by:ME.id}); return; }
   if(ex && ex.status===v) return;
+  if(COUNTED.includes(v)){ // aynı kur aynı gün başka sınıfta zaten derse sayıldıysa ikinci kez sayma
+    const dup = D.attendance.find(x=>x.kur_id===kurId && x.date===date && x.class_id!==classId && !x.planned && x.kind!=='ek' && COUNTED.includes(x.status));
+    if(dup){ toast(`Bu öğrenciye ${fdate(date)} için ${clsLabel(db.get('classes',dup.class_id))} sınıfında zaten yoklama girilmiş`); return; } }
   if(COUNTED.includes(v) && (!ex || !COUNTED.includes(ex.status)) && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi tamamlandı'); return; }
   if(ex){ await db.upd('attendance',ex.id,{status:v,by:ME.id}); }
   else await db.ins('attendance',{kur_id:kurId,student_id:k.student_id,class_id:classId,date,status:v,by:ME.id});
