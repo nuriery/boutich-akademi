@@ -208,7 +208,7 @@ const PAYTYPE = {per_student:'Kur tamamlayan öğrenci başı', monthly:'Aylık 
 const COUNTED = ['var','telafi','ek'];
 const cnt = a => COUNTED.includes(a.status) && !a.planned;      // planlanmış telafi/ek ders henüz sayılmaz
 const isMoved = a => a.kind==='telafiye' || (a.status==='izinli' && !a.kind);   // haber verdi = telafi                          // telafiye kaldı: yok sayılmaz
-const TABLES = ['settings','branches','users','classes','leads','students','registrations','kurs','attendance','payments','bank_txs','payouts','tasks','expenses'];
+const TABLES = ['settings','branches','users','classes','leads','students','registrations','kurs','attendance','payments','bank_txs','payouts','tasks','expenses','class_cancels'];
 
 /* ---------- yardımcılar ---------- */
 const $ = s => document.querySelector(s);
@@ -386,6 +386,11 @@ function seed(){
 }
 
 /* ---------- hesaplamalar ---------- */
+// bizden kaynaklı iptal: o tarih sınıfta ders yok sayılır, kur her iptal için bir hafta uzar
+const cancelOf = (cid, date) => (D.class_cancels||[]).find(x=>x.class_id===cid && x.date===date) || null;
+function kurPlanEnd(k){ const C = (D.class_cancels||[]).filter(x=>x.class_id===k.class_id); let n = 0, end = addDays(k.start_date,27);
+  for(let i=0;i<10;i++){ const m = C.filter(x=>x.date>=k.start_date && x.date<=end).length; if(m===n) break; n = m; end = addDays(k.start_date, 27+7*n); }
+  return end; }
 function derive(){
   const X = {attByKur:{}, payByReg:{}, kur:{}, curKur:{}, regPaid:{}};
   for(const a of D.attendance) (X.attByKur[a.kur_id] ||= []).push(a);
@@ -403,7 +408,7 @@ function derive(){
     if(need<=0) paidDate = k.start_date;
     const lessonsDate = lessons>=DERS_PER_KUR ? att[DERS_PER_KUR-1].date : null;
     const complete = k.status!=='iptal' && !!lessonsDate && !!paidDate;
-    X.kur[k.id] = {k, reg, lessons, paid: !!paidDate, need, complete, completeDate: complete ? (lessonsDate>paidDate?lessonsDate:paidDate) : null, endDate:addDays(k.start_date,27)};
+    X.kur[k.id] = {k, reg, lessons, paid: !!paidDate, need, complete, completeDate: complete ? (lessonsDate>paidDate?lessonsDate:paidDate) : null, endDate:kurPlanEnd(k)};
   }
   const kursBy = {};
   for(const k of D.kurs) if(k.status!=='iptal') (kursBy[k.student_id] ||= []).push(k);
@@ -895,7 +900,9 @@ function stuAttendance(sid, kid){
   if(kid && X.kur[k.id]?.lessons>=DERS_PER_KUR) next = null;
   const show = kid ? dates : dates.slice(-6);
   const others = (X.attByKur[k.id]||[]).filter(a=>a.class_id!==k.class_id || !show.includes(a.date));
-  const line = date => { const a = D.attendance.find(x=>x.student_id===sid && x.class_id===c.id && x.date===date); const st = a?.status;
+  const line = date => { const cx = cancelOf(c.id, date);
+    if(cx) return `<div class="item" style="flex-wrap:wrap;gap:6px"><div class="grow" style="min-width:120px"><div class="title">${fdateL(date)}</div><div class="small muted">${esc(cx.reason||'')}</div></div>${pill('İptal (bizden) · kur 1 hafta uzadı','acc')}</div>`;
+    const a = D.attendance.find(x=>x.student_id===sid && x.class_id===c.id && x.date===date); const st = a?.status;
     const opt = (v,t,on) => `<button type="button" class="${on?'on-'+v:''}" data-act="mark" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
     const by = a && !a.planned && a.by ? (a.by===c.instructor_id ? ' · eğitmen girdi' : ' · ofis girdi') : '';
     let ctl;
@@ -1118,6 +1125,8 @@ function pendingMakeups(){
   return `<section class="card" style="border-color:var(--warn)"><h2>Telafi günü bekleyenler <span class="pill warn">${P.length}</span></h2><div class="list">${P.map(a=>{ const c = db.get('classes',a.class_id); return `<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><div class="title">${esc(stName(a.student_id))}</div><div class="small muted">Kaçırdığı ders: ${esc(clsLabel(c))} · ${fdate(a.date)}${isAdmin()?' · '+esc(usName(c.instructor_id)):''}</div></div><button class="btn sm pri" data-act="plan" data-k="${a.kur_id}" data-c="${a.class_id}" data-d="${a.date}" data-v="telafi" data-from="${a.id}">Telafi günü seç</button></div>`; }).join('')}</div></section>`;
 }
 function sessionCard(c, date){
+  const cx = cancelOf(c.id, date);
+  if(cx) return `<section class="card"><div class="row between"><div class="row"><span class="slot">${c.time}</span><div><div class="title">${esc(brName(c.branch_id))} · ${LEVEL[c.level]}</div><div class="small muted">${esc(cx.reason||'')}</div></div></div>${pill('İptal (bizden)','acc')}</div></section>`;
   const R = roster(c.id, date);
   const open = ui.openClass===c.id;
   const marked = R.filter(r=>r.att && !r.att.planned).length;
@@ -1251,6 +1260,7 @@ async function mark(kurId, classId, v){
   const k = db.get('kurs',kurId); const date = ui.day;
   if(date > today()){ toast('İleri bir tarihe yoklama girilemez'); return; }
   { const c = db.get('classes',classId);
+    if(cancelOf(classId, date)){ toast('Bu ders bizden kaynaklı iptal edildi'); return; }
     if(!canEditAtt(k, c, date)){ toast(attWhy(k,c)); return; }
     // öncelik eğitmende: ders günü eğitmenin girdiği yoklamayı ofis ezmesin (gün geçince ofis düzeltebilir)
     const ex0 = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date);
@@ -1290,12 +1300,16 @@ function sheetClassWeek(cid, date){
     <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isAdmin()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
     <div class="row" style="gap:8px;align-items:center"><span class="pill ${n>=maxCap()?'bad':n>=c.capacity?'warn':'ok'}" style="font-size:.95rem;padding:5px 12px">${n}/${c.capacity} öğrenci</span>${!c.active?pill('Pasif'):''}</div>
     ${(()=>{ const SD = addDays(W, c.weekday-1); const canAtt = isAdmin() || c.instructor_id===ME.id;
-      if(!canAtt || SD > today()) return `<section class="card">${n?`<div class="list">${M.map(row).join('')}</div>`:'<div class="empty">Bu hafta bu sınıfta öğrenci yok.</div>'}${canAtt && n ? `<div class="small muted" style="margin-top:6px">Yoklama ders günü (${fdate(SD)}) açılır.</div>`:''}</section>`;
+      const cx0 = cancelOf(cid, SD);
+      if(!canAtt || SD > today()) return `<section class="card">${cx0?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${pill('İptal (bizden)','acc')}<span class="small">${fdate(SD)} · ${esc(cx0.reason||'')}</span></div>`:''}${n?`<div class="list">${M.map(row).join('')}</div>`:'<div class="empty">Bu hafta bu sınıfta öğrenci yok.</div>'}${canAtt && n && !cx0 ? `<div class="small muted" style="margin-top:6px">Yoklama ders günü (${fdate(SD)}) açılır.</div>`:''}${isAdmin()?`<div class="row" style="margin-top:6px">${cx0?`<button class="btn sm" data-act="uncancel" data-id="${cx0.id}">İptali geri al</button>`:`<button class="btn sm ghost danger" data-act="cancelday" data-c="${cid}" data-d="${SD}">${fdate(SD)} dersini iptal et (bizden)</button>`}</div>`:''}</section>`;
+      const cx = cancelOf(cid, SD);
+      if(cx) return `<section class="card stack" style="border-color:var(--acc)"><h3 style="margin:0">${fdateL(SD)} · Ders iptal (bizden)</h3><div class="small">${esc(cx.reason||'Sebep yazılmadı')} · ${esc(usName(cx.by))}</div><div class="small muted">Öğrencilerin kuru bir hafta uzadı, kimse ders kaybetmedi.</div>${n?`<div class="list">${M.map(row).join('')}</div>`:''}${isAdmin()?`<div class="row"><button class="btn sm" data-act="uncancel" data-id="${cx.id}">İptali geri al</button></div>`:''}</section>`;
       const R = roster(cid, SD); const inR = new Set(R.map(r=>r.k.student_id)); const rest = M.filter(m=>!inR.has(m.sid));
       const open = R.filter(r=>!r.guest && !r.att).length;
       return `<section class="card stack"><div class="row between" style="flex-wrap:wrap;gap:6px"><h3 style="margin:0">Yoklama · ${fdateL(SD)}</h3>${open?`<button class="btn sm pri" data-act="markall" data-c="${cid}" data-d="${SD}">Kalan ${open} kişi geldi</button>`:R.length?pill('Yoklama tamam','ok'):''}</div>
         ${R.length?`<div class="list">${R.map(r=>rosterRow(r,c,SD)).join('')}</div>`:'<div class="empty">Bu derste öğrenci yok.</div>'}
-        ${rest.length?`<div class="small muted">Bu hafta başka günde / erken kayıt:</div><div class="list">${rest.map(row).join('')}</div>`:''}</section>`; })()}
+        ${rest.length?`<div class="small muted">Bu hafta başka günde / erken kayıt:</div><div class="list">${rest.map(row).join('')}</div>`:''}
+        ${isAdmin()?`<div class="row"><button class="btn sm ghost danger" data-act="cancelday" data-c="${cid}" data-d="${SD}">Bu günkü dersi iptal et (bizden)</button></div>`:''}</section>`; })()}
     <div class="row">${c.active && n<maxCap() ? `<button class="btn pri" data-act="gridpick" data-id="${cid}" data-d="${past?'':date}">+ Bu sınıfa öğrenci ekle</button>` : c.active && n>=maxCap() ? '<span class="small" style="color:var(--bad)">Sınıf bu hafta tamamen dolu.</span>' : ''}${isAdmin()?`<button class="btn" data-act="editclass" data-id="${cid}">Sınıfı düzenle</button>`:''}</div>`;
   };
   fn._cls = true; return fn;
@@ -1306,9 +1320,9 @@ function weekGrid(){
   const cell = (w,t) => { const c = C.find(c=>c.weekday===w && c.time===t); const date = addDays(W,w-1);
     if(!c) return `<td class="gc none">·</td>`;
     if(!c.active) return `<td class="gc pas" title="Pasif">pasif</td>`;
-    const n = occ(c.id, W); const cls = n>=maxCap() ? 'full' : n>=c.capacity ? 'warn' : n>0 ? 'some' : 'free';
+    const n = occ(c.id, W); const cls = n>=maxCap() ? 'full' : n>=c.capacity ? 'warn' : n>0 ? 'some' : 'free'; const cxl = cancelOf(c.id, date);
     const past = date < today();
-    return `<td class="gc ${cls}"><button type="button" data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b>${n}/${c.capacity}</b><span>${esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
+    return `<td class="gc ${cls}"><button type="button" data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b>${n}/${c.capacity}</b><span>${cxl?'İPTAL':esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
   return `<section class="card stack">
     <div class="row between"><h2>Haftalık doluluk</h2><div class="chips">${D.branches.map(b=>`<button class="chip ${b.id===br?'on':''}" data-act="gridbr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div></div>
     <div class="daynav"><button class="btn sm" data-act="gridw" data-n="-7" aria-label="Önceki hafta">‹</button><div class="grow">${fdate(W)} – ${fdate(addDays(W,6))}${W===monday(today())?' · bu hafta':''}</div><button class="btn sm" data-act="gridw" data-n="7" aria-label="Sonraki hafta">›</button></div>
@@ -1825,7 +1839,7 @@ function vOgrencilerim(){
 }
 
 /* ---------- HAREKET GEÇMİŞİ (kim, ne zaman, neyi değiştirdi) ---------- */
-const LOG_TBL = {students:'Öğrenci',registrations:'Kayıt',kurs:'Kur',attendance:'Yoklama',payments:'Ödeme',leads:'Aday',classes:'Sınıf',users:'Ekip',bank_txs:'Havale',payouts:'Hakediş ödemesi',expenses:'Gider',tasks:'Görev',settings:'Ayarlar',branches:'Şube'};
+const LOG_TBL = {students:'Öğrenci',registrations:'Kayıt',kurs:'Kur',attendance:'Yoklama',payments:'Ödeme',leads:'Aday',classes:'Sınıf',users:'Ekip',bank_txs:'Havale',payouts:'Hakediş ödemesi',expenses:'Gider',tasks:'Görev',settings:'Ayarlar',branches:'Şube',class_cancels:'Ders iptali'};
 const LOG_ACT = {ekle:['eklendi','ok'],guncelle:['değiştirildi','acc'],sil:['silindi','bad']};
 const LOG_FIELD = {...FIELD_TR, amount:'tutar', method:'ödeme şekli', date:'tarih', handed:'teslim durumu', holder_id:'parayı tutan', kind:'tür', planned:'planlı', link_id:'telafi bağlantısı', seq:'kur no', idx:'sıra', registration_id:'kayıt', student_id:'öğrenci', payment_id:'ödeme', sender:'gönderen', description:'açıklama', title:'başlık', assignee_id:'görevli', due:'tutar', month:'ay', note:'not', email:'e-posta', role:'rol', auth_id:'giriş hesabı', raw:'mesaj', source:'kaynak', packages:'paketler', bonus2:'2. kur primi', bonus3:'3. kur primi', max_capacity:'en fazla kişi', level:'seviye', by:'işleyen', created_by:'kaydeden', lead_id:'aday'};
 const ATT_TR = {var:'Geldi', yok:'Gelmedi', izinli:'Telafiye kaldı', telafi:'Telafi', ek:'Hızlandırılmış'};
@@ -2000,6 +2014,22 @@ document.addEventListener('click', async e => {
       if(tx) await db.upd('bank_txs', tx.id, {status:'bekliyor', student_id:null, payment_id:null});
       ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast(tx ? 'Ödeme silindi, havale tekrar eşleşme bekliyor' : 'Ödeme silindi'); break; }
     case 'kuratt': open(sheetKurAtt(id)); break;
+    case 'cancelday': { if(!isAdmin()) break; const cid = el.dataset.c, d = el.dataset.d; const c = db.get('classes',cid); if(!c || cancelOf(cid,d)) break;
+      const rows = D.attendance.filter(a=>a.class_id===cid && a.date===d);
+      if(rows.some(a=>a.link_id || a.kind)){ toast('Bu güne telafi/hızlandırılmış ders planlı. Önce onları başka güne alın.'); break; }
+      const reason = prompt(`${clsLabel(c)} · ${fdate(d)} dersi bizden kaynaklı iptal edilecek. Öğrencilerin kuru bir hafta uzayacak.${rows.length?`\nBu güne girilmiş ${rows.length} yoklama silinecek.`:''}\n\nSebep (örn: eğitmen hasta):`, '');
+      if(reason===null) break;
+      for(const a of rows) await db.del('attendance', a.id);
+      // aynı öğrencinin bu tarihten sonra başlayan kurları bir hafta ileri kayar
+      const sids = [...occIds(cid, monday(d)).entries()].filter(([s,v])=>!v.guest && v.k && v.k.class_id===cid && v.k.start_date<=d).map(([s])=>s);
+      const shifted = [];
+      for(const sid of sids){ for(const k of X.kursOf(sid)){ if(k.start_date > d && k.status!=='iptal'){ await db.upd('kurs', k.id, {start_date: addDays(k.start_date,7)}); shifted.push(k.id); } } }
+      await db.ins('class_cancels', {class_id:cid, date:d, reason:reason.trim(), shifted, by:ME.id});
+      render(); toast(`${fdate(d)} dersi iptal edildi. ${sids.length} öğrencinin kuru 1 hafta uzadı.`); break; }
+    case 'uncancel': { if(!isAdmin()) break; const cx = db.get('class_cancels', id); if(!cx) break;
+      if(!confirm(`${fdate(cx.date)} dersinin iptali geri alınsın mı? Kurlar eski tarihlerine döner.`)) break;
+      for(const kid of (cx.shifted||[])){ const k = db.get('kurs',kid); if(k) await db.upd('kurs', kid, {start_date: addDays(k.start_date,-7)}); }
+      await db.del('class_cancels', cx.id); render(); toast('İptal geri alındı'); break; }
     case 'stuf': ui.stuF = el.dataset.k; render(); break;
     case 'stubr': ui.stuBr = id; render(); break;
     case 'payt': ui.payTab = el.dataset.k; render(); break;
