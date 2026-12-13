@@ -877,26 +877,44 @@ function studentRow(s){
     <div class="stack" style="align-items:flex-end;gap:4px">${k?`<span class="row" style="gap:6px"><span class="small muted">${k.seq}. kur</span>${stitches(ki.lessons)}</span>`:pill('Bitti')}${bal>0?`<span class="money small" style="color:var(--bad)">${tl(bal)} borç</span>`:bal<0?pill('Fazla ödeme '+tl(-bal),'warn'):pill('Ödeme tamam','ok')}</div>
   </div>`;
 }
-function stuAttendance(sid){
-  // öğrencinin güncel kurundaki ders günleri: bugüne kadar olanlar işaretlenebilir, bir sonraki ders bilgi olarak
-  const k = X.curKur[sid]; if(!k) return ''; const c = db.get('classes',k.class_id); if(!c) return '';
+// yoklama değiştirme yetkisi: eğitmen sadece dersin günü; ofis kur dönemi boyunca; yönetici her zaman
+function canEditAtt(k, c, date){
+  if(!ME || !k || !c) return false; const T = today(); if(date > T) return false;
+  if(isBoss()) return true;
+  if(isAdmin()) return T <= kurEnd(k);
+  return c.instructor_id===ME.id && date===T;
+}
+function attWhy(k, c){ return isAdmin() ? 'Kur dönemi bitti, sadece yönetici değiştirebilir' : 'Eğitmen yoklamayı sadece ders günü değiştirebilir'; }
+function stuAttendance(sid, kid){
+  // kurun ders günleri: bugüne kadar olanlar işaretlenebilir (yetkiye göre), bir sonraki ders bilgi olarak
+  const k = kid ? db.get('kurs',kid) : X.curKur[sid]; if(!k) return ''; const c = db.get('classes',k.class_id); if(!c) return '';
   if(!(isAdmin() || c.instructor_id===ME.id)) return '';
   const T = today(); let d = k.start_date; while(wday(d)!==c.weekday) d = addDays(d,1);
   const dates = []; let next = null;
-  for(let i=0; i<12; i++){ const x = addDays(d,7*i); if(x > T){ next = x; break; } dates.push(x); }
-  const show = dates.slice(-6);
+  for(let i=0; i<12; i++){ const x = addDays(d,7*i); if(x > T){ next = x; break; } if(kid && i>=DERS_PER_KUR && x > kurEnd(k)) break; dates.push(x); }
+  if(kid && X.kur[k.id]?.lessons>=DERS_PER_KUR) next = null;
+  const show = kid ? dates : dates.slice(-6);
   const others = (X.attByKur[k.id]||[]).filter(a=>a.class_id!==k.class_id || !show.includes(a.date));
   const line = date => { const a = D.attendance.find(x=>x.student_id===sid && x.class_id===c.id && x.date===date); const st = a?.status;
     const opt = (v,t,on) => `<button type="button" class="${on?'on-'+v:''}" data-act="mark" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
     const by = a && !a.planned && a.by ? (a.by===c.instructor_id ? ' · eğitmen girdi' : ' · ofis girdi') : '';
     let ctl;
-    if(a && isMoved(a)){ const t = a.link_id && db.get('attendance',a.link_id); ctl = `<span class="small">${t?`Telafi: ${fdate(t.date)} ${t.planned?'(planlı)':t.status==='yok'?'(gelmedi)':'✓'}`:`Telafi günü seçilmedi`}</span>${!t?`<button class="btn sm pri" data-act="plan" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi" data-from="${a.id}">Telafi günü seç</button>`:''}`; }
+    if(!canEditAtt(k, c, date)){ const txt = !a ? 'girilmedi' : isMoved(a) ? 'telafiye kaldı' : st==='var' ? 'geldi ✓' : st==='yok' ? 'gelmedi' : st==='izinli' ? 'haber verdi' : st; ctl = `<span class="small" title="${esc(attWhy(k,c))}">${txt} 🔒</span>`; }
+    else if(a && isMoved(a)){ const t = a.link_id && db.get('attendance',a.link_id); ctl = `<span class="small">${t?`Telafi: ${fdate(t.date)} ${t.planned?'(planlı)':t.status==='yok'?'(gelmedi)':'✓'}`:`Telafi günü seçilmedi`}</span>${!t?`<button class="btn sm pri" data-act="plan" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi" data-from="${a.id}">Telafi günü seç</button>`:''}`; }
     else ctl = `<div class="seg" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button></div>`;
     return `<div class="item" style="flex-wrap:wrap;gap:6px"><div class="grow" style="min-width:120px"><div class="title">${fdateL(date)}</div><div class="small muted">${date===T?'bugün':''}${by}</div></div>${ctl}</div>`; };
   return `<section class="card stack"><h3 style="margin:0">Yoklama · ${k.seq}. kur <span class="small muted">${esc(clsLabel(c))}</span></h3>
     ${show.length?`<div class="list">${show.slice().reverse().map(line).join('')}</div>`:'<div class="empty">Kurun ilk dersi henüz gelmedi.</div>'}
     ${others.length?`<div class="small muted">Diğer dersler: ${others.map(a=>`${fdate(a.date)} ${(a.kind==='ek'||a.status==='ek')?'hızlandırılmış':(a.kind==='telafi'||a.status==='telafi')?'telafi':''} ${a.planned?'planlı':a.status==='yok'?'gelmedi':'✓'}`).join(' · ')}</div>`:''}
     ${next?`<div class="small muted">Sonraki ders: ${fdateL(next)} ${c.time}</div>`:''}</section>`;
+}
+function sheetKurAtt(kid){
+  const fn = () => { const k = db.get('kurs',kid); if(!k) return ''; const s = db.get('students',k.student_id);
+    return `<div class="sheet-h"><h2>${esc(s?.name||'')} · ${k.seq}. kur</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">Eğitmen yoklamayı ders günü değiştirebilir. Kayıt sorumlusu kur dönemi boyunca (${fdate(kurEnd(k))} tarihine kadar) düzeltebilir. Yönetici her zaman düzeltebilir. Her değişiklik Hareket geçmişi'ne yazılır.</div>
+    ${stuAttendance(k.student_id, kid) || '<div class="empty">Bu kurun ders günü henüz gelmedi.</div>'}
+    <div class="row"><button class="btn" data-act="student" data-id="${k.student_id}">Öğrenci kartına dön</button></div>`; };
+  fn._cls = true; return fn;
 }
 function sheetStudent(id){
   const fn = () => {
@@ -923,6 +941,7 @@ function sheetStudent(id){
           ${ki.complete?pill('Tamamlandı '+fdate(ki.completeDate),'ok'):ki.lessons>=DERS_PER_KUR?pill('Ödeme eksik','warn'):k.status==='iptal'?pill('İptal'):''}
           ${!ki.complete && ki.lessons<DERS_PER_KUR && ki.endDate<today() && ki.lessons>0?pill('Kur süresi doldu','bad'):''}</div>
           <div class="small muted">${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))} · başlangıç ${fdate(k.start_date)}</div>
+          ${(isAdmin() || c?.instructor_id===ME.id) && k.status!=='iptal' ? `<button class="btn sm ghost" data-act="kuratt" data-id="${k.id}" style="padding-left:0">Yoklamayı gör / düzelt ›</button>`:''}
           ${att.length?`<div class="small muted">${att.map(a=>`${fdate(a.date)} ${isMoved(a)?(a.link_id?'telafiye kaldı':'telafi bekliyor'):a.planned?(a.kind==='ek'?'hızlandırılmış planlı':'telafi planlı'):a.status==='var'?'✓':a.status==='telafi'?'telafi ✓':a.status==='ek'?'hızlandırılmış ✓':a.status==='izinli'?'haber verdi':a.kind?(a.kind==='ek'?'hızlandırılmışa gelmedi':'telafiye gelmedi'):'yok'}`).join(' · ')}</div>`:''}
           </div>${admin && !ki.complete?`<button class="btn sm ghost" data-act="movekur" data-id="${k.id}">Sınıf değiştir</button>`:''}</div>`; }).join('') || '<div class="empty">Kur yok.</div>'}
     </div></section>
@@ -1142,6 +1161,7 @@ function rosterRow(r, c, date){
     </div>`;
   }
   const canEk = lessonsLeft(r.k, c.id, date) > 0;
+  if(!canEditAtt(r.k, c, date)) return `<div class="item" style="flex-wrap:wrap">${head()}<span class="small" title="${esc(attWhy(r.k,c))}">${!a?'girilmedi':st==='var'?'geldi ✓':st==='yok'?'gelmedi':st==='izinli'?'haber verdi':st} 🔒</span></div>`;
   const byTag = !a || a.planned || !a.by ? '' : (a.by===c.instructor_id ? (ME.id!==c.instructor_id ? pill('Eğitmen girdi','ok') : '') : (ME.id===c.instructor_id ? pill('Ofis girdi','acc') : ''));
   return `<div class="item" style="flex-wrap:wrap">${head(byTag)}
     <div class="seg seg4" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button><button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" ${canEk?'':'disabled title="Bu kurda ders hakkı kalmadı"'} style="${canEk?'':'opacity:.45;cursor:not-allowed'}">Hızlandırılmış</button></div>
@@ -1230,9 +1250,11 @@ function sheetGuest(classId){
 async function mark(kurId, classId, v){
   const k = db.get('kurs',kurId); const date = ui.day;
   if(date > today()){ toast('İleri bir tarihe yoklama girilemez'); return; }
-  { // öncelik eğitmende: eğitmenin girdiği yoklamayı ofis ezmesin
-    const c = db.get('classes',classId); const ex0 = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date);
-    if(c && ex0 && !ex0.planned && ex0.by && ex0.by===c.instructor_id && ME.id!==c.instructor_id){
+  { const c = db.get('classes',classId);
+    if(!canEditAtt(k, c, date)){ toast(attWhy(k,c)); return; }
+    // öncelik eğitmende: ders günü eğitmenin girdiği yoklamayı ofis ezmesin (gün geçince ofis düzeltebilir)
+    const ex0 = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date);
+    if(c && date===today() && ex0 && !ex0.planned && ex0.by && ex0.by===c.instructor_id && ME.id!==c.instructor_id){
       if(!isBoss()){ toast(`Bu yoklamayı ${usName(c.instructor_id)} girdi, değiştirilemez`); return; }
       if(!confirm(`Bu yoklamayı eğitmen (${usName(c.instructor_id)}) girdi. Yine de değiştirilsin mi?`)) return;
     } }
@@ -1977,6 +1999,7 @@ document.addEventListener('click', async e => {
       await db.del('payments', p.id);
       if(tx) await db.upd('bank_txs', tx.id, {status:'bekliyor', student_id:null, payment_id:null});
       ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast(tx ? 'Ödeme silindi, havale tekrar eşleşme bekliyor' : 'Ödeme silindi'); break; }
+    case 'kuratt': open(sheetKurAtt(id)); break;
     case 'stuf': ui.stuF = el.dataset.k; render(); break;
     case 'stubr': ui.stuBr = id; render(); break;
     case 'payt': ui.payTab = el.dataset.k; render(); break;
