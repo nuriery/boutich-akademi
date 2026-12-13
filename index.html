@@ -942,7 +942,7 @@ function sheetStudent(id){
       ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>`:''}${isBoss()?`<button class="btn sm ghost" data-act="stulog" data-id="${id}">Geçmiş</button>`:''}
     </div>
     ${stuAttendance(id)}
-    <section class="card"><h3>Kurlar</h3><div class="list">
+    <section class="card"><h3>Kurlar</h3>${+s.prior_kurs?`<div class="small muted">Eski sistemde ${+s.prior_kurs} kur almış, numaralar oradan devam ediyor.</div>`:''}<div class="list">
       ${ks.map(k=>{ const ki = X.kur[k.id]; const c = db.get('classes',k.class_id); const att = (X.attByKur[k.id]||[]);
         return `<div class="item" style="align-items:flex-start"><div class="grow">
           <div class="row" style="gap:8px"><span class="title">${k.seq}. kur</span>${stitches(ki.lessons)}<span class="small muted">${ki.lessons}/${DERS_PER_KUR} ders</span>
@@ -979,7 +979,7 @@ function sheetRegister(opts={}){
     <div class="sheet-h"><h2>${d.studentId?'Yeni kura devam':'Yeni kayıt'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <form class="stack" data-form="reg">
       ${d.studentId ? '' : contactBox('reg')}
-      ${d.studentId ? `<div class="hint">${esc(d.name)} için yeni kur açılıyor. Eğitmen öğrenci başı ücretliyse ${X.kursOf(d.studentId).length+1}. kur için +${BONUS(X.kursOf(d.studentId).length+1)} TL devam primi yazılır (aylık sabit ücretlilere yazılmaz).</div>` : `
+      ${d.studentId ? `<div class="hint">${esc(d.name)} için yeni kur açılıyor. Eğitmen öğrenci başı ücretliyse ${priorOf(d.studentId)+X.kursOf(d.studentId).length+1}. kur için +${BONUS(priorOf(d.studentId)+X.kursOf(d.studentId).length+1)} TL devam primi yazılır (aylık sabit ücretlilere yazılmaz).</div>` : `
       <div class="grid2">
         <label class="f">Ad soyad<input id="reg-name" name="name" required value="${esc(d.name)}"></label>
         <label class="f">Telefon<input id="reg-phone" name="phone" inputmode="tel" value="${esc(phoneFmt(d.phone))}" data-change="regf"></label>
@@ -1003,7 +1003,8 @@ function sheetRegister(opts={}){
           <label class="f">Nasıl ödendi<select id="reg-paym" name="pay_method">${Object.entries(METHOD).map(([k,v])=>`<option value="${k}" ${d.pay_method===k?'selected':''}>${v}</option>`).join('')}</select></label>
         </div>
       </div>
-      ${d.studentId?'':`<label class="f">Notlar<textarea id="reg-notes" name="notes">${esc(d.notes)}</textarea></label>`}
+      ${d.studentId?'':`<label class="f">Eski öğrenciyse daha önce aldığı kur sayısı<input id="reg-prior" name="prior_kurs" type="number" min="0" max="60" inputmode="numeric" value="${esc(d.prior_kurs||0)}" placeholder="0"></label><div class="small muted">Yeni öğrenciyse 0 bırakın. Örn. 3 yazarsanız bu kayıt 4. kurdan başlar.</div>
+      <label class="f">Notlar<textarea id="reg-notes" name="notes">${esc(d.notes)}</textarea></label>`}
       <div class="row"><button class="btn pri" type="submit" ${cls && !(d.studentId && X.curKur[d.studentId]?.class_id===cls.id) && peakLoad(cls.id, refDate, P.kur*DERS_PER_KUR).n>=maxCap() ? 'disabled' : ''}>Kaydı tamamla</button></div>
     </form>`;
   };
@@ -1018,6 +1019,8 @@ function sheetEditStudent(id){
     <label class="f">Telefon<input id="stu-phone" name="phone" value="${esc(phoneFmt(s.phone))}"></label>
     <label class="f">Havaleyi gönderen başka biri olabilir mi? (eşi, annesi... virgülle)<input id="stu-payer" name="payer_names" value="${esc(s.payer_names||'')}" placeholder="Örn: Kemal Şahin"></label>
     <label class="f">Şube<select id="stu-branch" name="branch_id">${D.branches.map(b=>`<option value="${b.id}" ${s.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
+    <label class="f">Daha önce (eski sistemde) aldığı kur sayısı<input id="stu-prior" name="prior_kurs" type="number" min="0" max="60" inputmode="numeric" value="${+s.prior_kurs||0}"></label>
+    <div class="small muted">Örn. öğrenci daha önce 3 kur aldıysa 3 yazın: sistemdeki ilk kuru "4. kur" olur, eğitmenin devam primi de buna göre hesaplanır. Bu kurlar için yoklama girilmiş sayılmaz.</div>
     <label class="f">Notlar<textarea id="stu-notes" name="notes">${esc(s.notes||'')}</textarea></label>
     <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${id}">Vazgeç</button></div>
     ${isAdmin()?`<div class="small muted" style="margin-top:10px">Yanlış ya da çift girilen öğrenci: önce kaydını iptal edin, ödemesi yoksa buradan tamamen silinebilir.</div><div class="row"><button class="btn sm ghost danger" type="button" data-act="delstudent" data-id="${id}">Öğrenciyi sil</button></div>`:''}
@@ -1066,9 +1069,11 @@ async function movePaysFromCancelled(sid){
   for(const p of ps) await db.upd('payments',p.id,{registration_id:target.id});
   return ps.length;
 }
+const priorOf = sid => +(db.get('students',sid)?.prior_kurs)||0;
 async function renumberKurs(sid){
   const ks = D.kurs.filter(k=>k.student_id===sid && k.status!=='iptal').sort((a,b)=>a.start_date.localeCompare(b.start_date) || a.idx-b.idx);
-  for(let i=0;i<ks.length;i++) if(ks[i].seq!==i+1) await db.upd('kurs',ks[i].id,{seq:i+1});
+  const prior = +(db.get('students',sid)?.prior_kurs)||0;   // eski sistemde aldığı kurlar: numara oradan devam eder
+  for(let i=0;i<ks.length;i++) if(ks[i].seq!==prior+i+1) await db.upd('kurs',ks[i].id,{seq:prior+i+1});
 }
 function sheetMoveKur(kid){
   const k = db.get('kurs',kid);
@@ -1881,7 +1886,7 @@ function vOgrencilerim(){
 /* ---------- HAREKET GEÇMİŞİ (kim, ne zaman, neyi değiştirdi) ---------- */
 const LOG_TBL = {students:'Öğrenci',registrations:'Kayıt',kurs:'Kur',attendance:'Yoklama',payments:'Ödeme',leads:'Aday',classes:'Sınıf',users:'Ekip',bank_txs:'Havale',payouts:'Hakediş ödemesi',expenses:'Gider',tasks:'Görev',settings:'Ayarlar',branches:'Şube',class_cancels:'Ders iptali'};
 const LOG_ACT = {ekle:['eklendi','ok'],guncelle:['değiştirildi','acc'],sil:['silindi','bad']};
-const LOG_FIELD = {...FIELD_TR, amount:'tutar', method:'ödeme şekli', date:'tarih', handed:'teslim durumu', holder_id:'parayı tutan', kind:'tür', planned:'planlı', link_id:'telafi bağlantısı', seq:'kur no', idx:'sıra', registration_id:'kayıt', student_id:'öğrenci', payment_id:'ödeme', sender:'gönderen', description:'açıklama', title:'başlık', assignee_id:'görevli', due:'tutar', month:'ay', note:'not', email:'e-posta', role:'rol', auth_id:'giriş hesabı', raw:'mesaj', source:'kaynak', packages:'paketler', bonus2:'2. kur primi', bonus3:'3. kur primi', max_capacity:'en fazla kişi', level:'seviye', by:'işleyen', created_by:'kaydeden', lead_id:'aday'};
+const LOG_FIELD = {...FIELD_TR, amount:'tutar', method:'ödeme şekli', date:'tarih', handed:'teslim durumu', holder_id:'parayı tutan', kind:'tür', planned:'planlı', link_id:'telafi bağlantısı', seq:'kur no', idx:'sıra', registration_id:'kayıt', student_id:'öğrenci', payment_id:'ödeme', sender:'gönderen', description:'açıklama', title:'başlık', assignee_id:'görevli', due:'tutar', month:'ay', note:'not', email:'e-posta', role:'rol', auth_id:'giriş hesabı', raw:'mesaj', source:'kaynak', packages:'paketler', bonus2:'2. kur primi', bonus3:'3. kur primi', max_capacity:'en fazla kişi', level:'seviye', by:'işleyen', created_by:'kaydeden', lead_id:'aday', prior_kurs:'önceki kur sayısı'};
 const ATT_TR = {var:'Geldi', yok:'Gelmedi', izinli:'Telafiye kaldı', telafi:'Telafi', ek:'Hızlandırılmış'};
 function logVal(f, v){
   if(v===null || v===undefined || v==='') return '—';
@@ -2216,10 +2221,10 @@ document.addEventListener('submit', async e => {
       if(dup){ if(norm(dup.name)===norm(d.name||'')){ if(!confirm(`${dup.name} bu telefonla zaten kayıtlı. Yeni kayıt onun üzerine eklensin mi?\n(İptal derseniz hiçbir şey kaydedilmez.)`)) return; d.studentId = dup.id; }
         else if(!confirm(`Bu telefon ${dup.name} adına da kayıtlı. ${d.name} farklı bir kişi mi (örn. aynı aileden)?\nTamam: ayrı öğrenci olarak kaydet. İptal: vazgeç.`)) return; } }
     if(d.studentId){ st = db.get('students',d.studentId); }
-    else st = await db.ins('students',{created_at:today(),name:d.name.trim(),phone:(d.phone||'').replace(/\s/g,''),payer_names:'',branch_id:d.branch_id,notes:d.notes||'',lead_id:d.leadId,user_id:null});
+    else st = await db.ins('students',{created_at:today(),prior_kurs:Math.max(0,parseInt(d.prior_kurs)||0),name:d.name.trim(),phone:(d.phone||'').replace(/\s/g,''),payer_names:'',branch_id:d.branch_id,notes:d.notes||'',lead_id:d.leadId,user_id:null});
     const P = PKG[d.package]; const price = d.price ?? P.fiyat;
     const reg = await db.ins('registrations',{student_id:st.id,package:d.package,price,kur_count:P.kur,created_at:today(),created_by:ME.id,status:'aktif'});
-    const prev = D.kurs.filter(k=>k.student_id===st.id && k.status!=='iptal').length;
+    const prev = (+st.prior_kurs||0) + D.kurs.filter(k=>k.student_id===st.id && k.status!=='iptal').length;
     const start = d.start_date || today();
     for(let i=1;i<=P.kur;i++) await db.ins('kurs',{registration_id:reg.id,student_id:st.id,class_id:d.class_id,seq:prev+i,idx:i,start_date:addDays(start,28*(i-1)),status:'aktif'});
     if(+d.pay_amount>0) await db.ins('payments',{student_id:st.id,registration_id:reg.id,amount:+d.pay_amount,date:today(),method:d.pay_method,holder_id:d.pay_method==='elden'?ME.id:null,handed:d.pay_method==='elden'?(isAdmin()?'onaylandi':'yok'):null,note:'Kayıtta alındı',by:ME.id});
@@ -2249,7 +2254,9 @@ document.addEventListener('submit', async e => {
     await renumberKurs(r.student_id);
     ui.draft = {}; open(sheetStudent(r.student_id)); toast('Kayıt düzeltildi');
   }
-  if(kind==='stu'){ await db.upd('students',id,{name:fd.get('name').trim(),phone:fd.get('phone').replace(/\s/g,''),payer_names:fd.get('payer_names'),branch_id:fd.get('branch_id'),notes:fd.get('notes')}); open(sheetStudent(id)); toast('Kaydedildi'); }
+  if(kind==='stu'){ const pr = Math.max(0, Math.min(60, parseInt(fd.get('prior_kurs'))||0)); const chg = pr !== (+db.get('students',id)?.prior_kurs||0);
+    await db.upd('students',id,{name:fd.get('name').trim(),phone:fd.get('phone').replace(/\s/g,''),payer_names:fd.get('payer_names'),branch_id:fd.get('branch_id'),notes:fd.get('notes'),prior_kurs:pr});
+    if(chg) await renumberKurs(id); open(sheetStudent(id)); toast(chg ? `Kaydedildi. Kurlar ${pr+1}. kurdan başlıyor.` : 'Kaydedildi'); }
   if(kind==='movekur'){ const k = db.get('kurs',id); const to = fd.get('class_id'); if(to!==k.class_id && classLoad(to, k.start_date>today()?k.start_date:today())>=maxCap()){ toast(`Bu sınıfta ${maxCap()} kişi var, daha fazla alınamaz`); return; } const targets = fd.get('later') ? D.kurs.filter(x=>x.registration_id===k.registration_id && x.idx>=k.idx) : [k]; for(const x of targets) await db.upd('kurs',x.id,{class_id:to}); open(sheetStudent(k.student_id)); toast('Sınıf değişti'); }
   if(kind==='pay'){
     const d = ui.draft.pay; for(const [k,v] of fd) d[k]=v;
