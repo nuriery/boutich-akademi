@@ -2173,7 +2173,8 @@ document.addEventListener('submit', async e => {
     let st;
     if(!d.studentId){ // aynı telefonla kayıtlı öğrenci varsa yeni kişi açma, onun kaydına ekle
       const ph = (d.phone||'').replace(/\D/g,'').slice(-10); const dup = ph.length>=10 && D.students.find(x=>(x.phone||'').replace(/\D/g,'').slice(-10)===ph);
-      if(dup){ if(!confirm(`${dup.name} bu telefonla zaten kayıtlı. Yeni kayıt onun üzerine eklensin mi?\n(İptal derseniz hiçbir şey kaydedilmez.)`)) return; d.studentId = dup.id; } }
+      if(dup){ if(norm(dup.name)===norm(d.name||'')){ if(!confirm(`${dup.name} bu telefonla zaten kayıtlı. Yeni kayıt onun üzerine eklensin mi?\n(İptal derseniz hiçbir şey kaydedilmez.)`)) return; d.studentId = dup.id; }
+        else if(!confirm(`Bu telefon ${dup.name} adına da kayıtlı. ${d.name} farklı bir kişi mi (örn. aynı aileden)?\nTamam: ayrı öğrenci olarak kaydet. İptal: vazgeç.`)) return; } }
     if(d.studentId){ st = db.get('students',d.studentId); }
     else st = await db.ins('students',{created_at:today(),name:d.name.trim(),phone:(d.phone||'').replace(/\s/g,''),payer_names:'',branch_id:d.branch_id,notes:d.notes||'',lead_id:d.leadId,user_id:null});
     const P = PKG[d.package]; const price = d.price ?? P.fiyat;
