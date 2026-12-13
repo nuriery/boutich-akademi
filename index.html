@@ -1037,16 +1037,17 @@ function sheetEditReg(rid){
         <label class="f">Paket<select id="er-pkg" name="package" data-change="erf">${Object.entries(PKG).map(([k,v])=>`<option value="${k}" ${d.package===k?'selected':''}>${v.ad}</option>`).join('')}</select></label>
         <label class="f">Ücret (TL)<input id="er-price" name="price" type="number" inputmode="numeric" value="${d.price}"></label>
         <label class="f">Sınıf<select id="er-class" name="class_id" data-change="erf">${classes.map(c=>`<option value="${c.id}" ${d.class_id===c.id?'selected':''}>${esc(clsLabel(c))} · ${esc(usName(c.instructor_id))}</option>`).join('')}</select></label>
-        <label class="f">İlk ders tarihi<input id="er-start" name="start_date" type="date" value="${esc(d.start_date)}" ${hasAtt?'disabled':''}></label>
+        <label class="f">İlk ders tarihi<input id="er-start" name="start_date" type="date" value="${esc(d.start_date)}" data-change="erf"></label>
       </div>
-      ${hasAtt?'<div class="small muted">Yoklama girildiği için ilk ders tarihi değiştirilemez. Sınıf değişikliği henüz bitmemiş kurlara uygulanır.</div>':''}
-      ${cls && d.start_date && !hasAtt && wday(d.start_date)!==cls.weekday ? `<div class="small" style="color:var(--bad)">İlk ders tarihi ${GUN[cls.weekday]} olmalı.</div>` : ''}
+      <div class="small muted">İlk ders tarihini değiştirince bu kaydın bütün kurları ona göre yeniden dizilir (her kur 4 hafta).${hasAtt?` Yoklama girildiği için ilk ders tarihi ${fdate(firstAtt(ks))} tarihinden sonra olamaz.`:''} Sınıf değişikliği henüz bitmemiş kurlara uygulanır.</div>
+      ${cls && d.start_date && wday(d.start_date)!==cls.weekday ? `<div class="small" style="color:var(--bad)">İlk ders tarihi ${GUN[cls.weekday]} olmalı.</div>` : ''}
       <div class="row"><button class="btn pri" type="submit">Kaydet</button><button class="btn" type="button" data-act="student" data-id="${r.student_id}">Vazgeç</button></div>
       <div class="card stack" style="border-color:var(--bad)"><div class="small">Kayıt tamamen yanlışsa iptal edin. Kurları kapanır, borcu silinir. Alınan ödemeler silinmez: öğrencinin başka kaydı varsa ona aktarılır, yoksa fazla ödeme olarak görünür ve yeni kayıt açılınca ona sayılır.</div>
         <div class="row"><button class="btn sm ghost danger" type="button" data-act="cancelreg" data-id="${rid}">Kaydı iptal et</button></div></div>
     </form>`;
   };
 }
+const firstAtt = ks => { const ds = ks.flatMap(k=>(X.attByKur[k.id]||[]).filter(a=>!a.planned).map(a=>a.date)).sort(); return ds[0] || null; };
 async function movePaysFromCancelled(sid){
   // iptal edilen kayda yapılmış ödemeleri öğrencinin açık kaydına aktar (borç/hakediş hesabı tutarlı kalsın)
   const act = D.registrations.filter(r=>r.student_id===sid && r.status!=='iptal').sort(by('created_at')); if(!act.length) return 0;
@@ -2187,8 +2188,10 @@ document.addEventListener('submit', async e => {
     const hasAtt = ks.some(k=>(X.attByKur[k.id]||[]).length);
     const P = PKG[d.package]; const price = +d.price; if(!(price>=0)){ toast('Ücret yazın'); return; }
     const c = db.get('classes',d.class_id); if(!c){ toast('Sınıf seçin'); return; }
-    const start = hasAtt ? ks[0].start_date : d.start_date;
-    if(!hasAtt && wday(start)!==c.weekday){ toast(`İlk ders tarihi ${GUN[c.weekday]} olmalı`); return; }
+    const start = d.start_date || ks[0]?.start_date; if(!start){ toast('İlk ders tarihini seçin'); return; }
+    const startChanged = !!ks[0] && start!==ks[0].start_date;
+    if(startChanged && wday(start)!==c.weekday){ toast(`İlk ders tarihi ${GUN[c.weekday]} olmalı`); return; }
+    if(startChanged && hasAtt && start > firstAtt(ks)){ toast(`${fdate(firstAtt(ks))} tarihinde yoklama var, ilk ders bundan sonra olamaz`); return; }
     const n = P.kur;
     // azalan kurlar: yoklaması olan kur kapatılamaz
     const drop = ks.filter(k=>k.idx>n);
@@ -2197,7 +2200,7 @@ document.addEventListener('submit', async e => {
     if(moving.length){ const pk = peakLoad(c.id, start>today()?start:today(), n*DERS_PER_KUR); if(pk.n>=maxCap()){ toast(`${fdate(pk.week)} haftasında bu sınıfta ${pk.n} kişi var, daha fazla alınamaz`); return; } }
     await db.upd('registrations',id,{package:d.package, price, kur_count:n});
     for(const k of drop) await db.upd('kurs',k.id,{status:'iptal'});
-    for(const k of ks.filter(k=>k.idx<=n)){ const ch = {}; if(!X.kur[k.id].complete && k.class_id!==c.id) ch.class_id = c.id; if(!hasAtt){ const sd = addDays(start,28*(k.idx-1)); if(sd!==k.start_date) ch.start_date = sd; } if(Object.keys(ch).length) await db.upd('kurs',k.id,ch); }
+    for(const k of ks.filter(k=>k.idx<=n)){ const ch = {}; if(!X.kur[k.id].complete && k.class_id!==c.id) ch.class_id = c.id; if(startChanged){ const sd = addDays(start,28*(k.idx-1)); if(sd!==k.start_date) ch.start_date = sd; } if(Object.keys(ch).length) await db.upd('kurs',k.id,ch); }
     for(let i=ks.filter(k=>k.idx<=n).length+1;i<=n;i++) await db.ins('kurs',{registration_id:id,student_id:r.student_id,class_id:c.id,seq:999,idx:i,start_date:addDays(start,28*(i-1)),status:'aktif'});
     await renumberKurs(r.student_id);
     ui.draft = {}; open(sheetStudent(r.student_id)); toast('Kayıt düzeltildi');
