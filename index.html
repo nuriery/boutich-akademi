@@ -708,12 +708,13 @@ function sheetLead(id){
     </div>
     <div class="grid2">
       <label class="f">Ad soyad<input id="lead-name" name="name" value="${esc(l.name||'')}" placeholder="Fotoğrafta yoksa siz yazın"></label>
-      <label class="f">Telefon<input id="lead-phone" name="phone" inputmode="tel" value="${esc(l.phone?phoneFmt(l.phone):'')}" placeholder="05xx xxx xx xx"></label>
+      <label class="f">Telefon<input id="lead-phone" name="phone" inputmode="tel" value="${esc(l.phone?phoneFmt(l.phone):'')}" placeholder="05xx xxx xx xx" ${id?'':'data-change="leadphone"'}></label>
       <label class="f">Şube<select id="lead-branch" name="branch_id"><option value="">Belli değil</option>${D.branches.map(b=>`<option value="${b.id}" ${l.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
       <label class="f">İlgilendiği eğitim<select id="lead-int" name="interest">${Object.entries(LEVEL).map(([k,v])=>`<option value="${k}" ${l.interest===k?'selected':''}>${v}</option>`).join('')}</select></label>
       <label class="f">Durum<select id="lead-status" name="status">${LEAD.filter(x=>x[0]!=='kayit' || l.status==='kayit').map(([k,t])=>`<option value="${k}" ${l.status===k?'selected':''}>${t}</option>`).join('')}</select></label>
       <label class="f">Şu tarihte ara<input id="lead-call" type="date" name="call_on" value="${esc(l.call_on||'')}"></label>
     </div>
+    ${phoneHint(l.phone, {skipLead:id||null})}
     <label class="f">Notlar<textarea id="lead-notes" name="notes" placeholder="Fotoğrafa sığmayan bilgiler, uygun günler, kiminle konuşuldu...">${esc(l.notes||'')}</textarea></label>
     <div class="row">
       <button class="btn pri" type="submit">Kaydet</button>
@@ -981,8 +982,8 @@ function sheetRegister(opts={}){
       ${d.studentId ? `<div class="hint">${esc(d.name)} için yeni kur açılıyor. Eğitmen öğrenci başı ücretliyse ${X.kursOf(d.studentId).length+1}. kur için +${BONUS(X.kursOf(d.studentId).length+1)} TL devam primi yazılır (aylık sabit ücretlilere yazılmaz).</div>` : `
       <div class="grid2">
         <label class="f">Ad soyad<input id="reg-name" name="name" required value="${esc(d.name)}"></label>
-        <label class="f">Telefon<input id="reg-phone" name="phone" inputmode="tel" value="${esc(phoneFmt(d.phone))}"></label>
-      </div>`}
+        <label class="f">Telefon<input id="reg-phone" name="phone" inputmode="tel" value="${esc(phoneFmt(d.phone))}" data-change="regf"></label>
+      </div>${phoneHint(d.phone, {reg:true})}`}
       <div class="grid2">
         <label class="f">Şube<select id="reg-branch" name="branch_id" data-change="regf">${D.branches.map(b=>`<option value="${b.id}" ${d.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
         <label class="f">Paket<select id="reg-pkg" name="package" data-change="regf">${Object.entries(PKG).map(([k,v])=>`<option value="${k}" ${d.package===k?'selected':''}>${v.ad}</option>`).join('')}</select></label>
@@ -1023,6 +1024,15 @@ function sheetEditStudent(id){
   </form>`;
 }
 function regKurs(rid){ return D.kurs.filter(k=>k.registration_id===rid && k.status!=='iptal').sort((a,b)=>a.idx-b.idx); }
+// aynı telefon numarası başka öğrenci / adayda var mı (son 10 hane)
+const ph10 = x => String(x||'').replace(/\D/g,'').slice(-10);
+function phoneMatches(phone, skipStu, skipLead){ const p = ph10(phone); if(p.length<10) return {S:[], L:[]};
+  return {S: D.students.filter(s=>s.id!==skipStu && ph10(s.phone)===p), L: D.leads.filter(l=>l.id!==skipLead && ph10(l.phone)===p && l.status!=='kayit')}; }
+function phoneHint(phone, opts={}){ const {S, L} = phoneMatches(phone, opts.skipStu, opts.skipLead); if(!S.length && !L.length) return '';
+  return `<div class="card stack" style="border-color:var(--warn);padding:10px"><div class="small"><b>Bu numara sistemde kayıtlı:</b></div>
+    ${S.map(s=>{ const k = X.curKur[s.id]; return `<div class="row between" style="gap:6px;flex-wrap:wrap"><span class="small">Öğrenci: <b>${esc(s.name)}</b> · ${k?esc(clsLabel(db.get('classes',k.class_id)))+' · '+k.seq+'. kur':'aktif kuru yok'}</span>${opts.reg?`<button type="button" class="btn sm pri" data-act="regusestu" data-id="${s.id}">Aynı kişi, onun kaydına ekle</button>`:`<button type="button" class="btn sm" data-act="student" data-id="${s.id}">Aç</button>`}</div>`; }).join('')}
+    ${L.map(l=>`<div class="small">Aday: <b>${esc(l.name||'İsimsiz')}</b> · ${fdate(l.created_at)}</div>`).join('')}
+    ${opts.reg && S.length?'<div class="small muted">Farklı kişiyse (örn. aynı aileden) devam edip kaydedin.</div>':''}</div>`; }
 function sheetEditReg(rid){
   const r = db.get('registrations',rid); const ks = regKurs(rid); const k1 = ks[0];
   const d = ui.draft.er ||= {package:r.package, price:r.price, class_id:k1?.class_id||'', start_date:k1?.start_date||''};
@@ -2019,6 +2029,7 @@ document.addEventListener('click', async e => {
       if(tx) await db.upd('bank_txs', tx.id, {status:'bekliyor', student_id:null, payment_id:null});
       ui.draft = {}; if(isAdmin()) open(sheetStudent(sid)); else close(); toast(tx ? 'Ödeme silindi, havale tekrar eşleşme bekliyor' : 'Ödeme silindi'); break; }
     case 'kuratt': open(sheetKurAtt(id)); break;
+    case 'regusestu': { const d = ui.draft.reg; if(!d) break; const f = el.closest('form'); if(f) collectReg(f,d); const st = db.get('students',id); if(!st) break; d.studentId = st.id; d.name = st.name; d.phone = st.phone; d.branch_id = st.branch_id; render(); toast(`${st.name} kaydına ekleniyor`); break; }
     case 'delstudent': { if(!isAdmin()) break; const st = db.get('students',id); if(!st) break;
       // iptal edilmiş kayıtların yoklamaları silmeye engel değil (yanlış/çift açılmış öğrenci); aktif kayıttaki yoklama ve her türlü ödeme engel
       const liveAtt = D.attendance.filter(a=>a.student_id===id && db.get('kurs',a.kur_id)?.status!=='iptal').length, pay = D.payments.filter(p=>p.student_id===id).length;
@@ -2134,6 +2145,7 @@ document.addEventListener('change', async e => {
     if(el.name==='class_id' && d.start_date){ const c = db.get('classes',d.class_id); let x = d.start_date; for(let i=0;i<7 && wday(x)!==c.weekday;i++) x = addDays(x,1); d.start_date = x; }
     render(); return; }
   if(a==='regf'){ const d = ui.draft.reg; const f = el.closest('form'); collectReg(f,d); if(el.name==='package') d.price = null; if(el.name==='branch_id') d.class_id=''; if(el.name==='class_id') d.start_date=''; render(); return; }
+  if(a==='leadphone'){ collectLeadDraft(el.closest('form')); render(); return; }
   if(a==='payf'){ const d = ui.draft.pay; const fd = new FormData(el.closest('form')); for(const [k,v] of fd) d[k]=v; render(); return; }
   if(a==='txpick'){ if(el.value){ await matchTx(db.get('bank_txs',el.dataset.id), el.value); render(); toast('Ödeme öğrenciye işlendi'); } return; }
 });
