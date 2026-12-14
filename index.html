@@ -544,7 +544,7 @@ const payAgeOk = p => !p.created_at || (Date.now() - new Date(p.created_at).getT
 const canFixPay = p => !!ME && (ME.id===OWNER_ID || (payAgeOk(p) && (isAdmin() || (p.method==='elden' && p.holder_id===ME.id && p.handed==='yok'))));
 const BOSS_ONLY = ['raporlar','hakedis','gelirgider','ekip','ayarlar','gecmis'];
 const ROUTES_ADMIN = [
-  ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
+  ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['dm','DM Satıcı','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
   ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['raporlar','Raporlar','trend'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['gecmis','Hareket geçmişi','task'],['ayarlar','Ayarlar','gear'],
 ];
 const ROUTES_INS = [['dersler','Derslerim','check'],['ogrencilerim','Öğrencilerim','users'],['kasam','Kasam','cash'],['gorevler','Görev / Talep','task']];
@@ -590,7 +590,7 @@ function render(){
   if(!ui.sheet && ui.focus) setFocus(null);
   X = derive();
   const r = route(); const list = myRoutes(); const b = badges();
-  const views = {gecmis:vGecmis, raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
+  const views = {dm:vDm, gecmis:vGecmis, raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
   const tabs = isAdmin() ? TAB_ADMIN.map(k=> k==='menu' ? ['menu','Diğer','menu'] : list.find(x=>x[0]===k)) : list;
   const extraDot = isAdmin() ? (b.banka + b.kasa + b.gorevler) : 0;
   $('#app').innerHTML = `
@@ -1985,6 +1985,81 @@ function vGecmis(){
   ${L.more?`<div class="row"><button class="btn" data-act="logmore">Daha eski hareketler</button></div>`:''}`}`;
 }
 
+/* ---------- DM Satıcı (Instagram DM botu, ayrı dm_bot şeması) ---------- */
+const DM_ST = {yeni:['Yeni','acc'], ilgileniyor:['İlgileniyor','acc'], aranacak:['Aranacak','warn'], arandi_ulasilamadi:['Ulaşılamadı','warn'], kayit_oldu:['Kayıt oldu','ok'], kaybedildi:['Vazgeçti','']};
+const DM_CH = {instagram_otomatik:'Instagram (otomatik)', instagram_elle:'Instagram (elle)', whatsapp:'WhatsApp'};
+const dmq = t => sb.schema('dm_bot').from(t);
+function dmDemo(){ const d = n => addDays(today(), n);
+  const leads = [
+    {id:'dl1', created_at:d(-3)+'T10:12:00+03:00', ig_account:'boutichayranci', ig_thread:'t1', ig_username:'ayse.dikis', name:'Ayşe (örnek)', phone:'05321112233', branch_id:D.branches[0]?.id, interest:'Çar 15:00 veya Paz 12:30', status:'aranacak', summary:'Temel eğitim soruyor, hafta içi öğleden sonra uygun.', follow_up_count:0},
+    {id:'dl2', created_at:d(-1)+'T19:40:00+03:00', ig_account:'boutich.batikent', ig_thread:'t2', ig_username:'zeyneb_k', name:'Zeynep (örnek)', phone:'05447778899', branch_id:D.branches[2]?.id||D.branches[0]?.id, interest:'Cumartesi sabah', status:'aranacak', summary:'Kızı için soruyor, 14 yaş.', follow_up_count:0},
+    {id:'dl3', created_at:d(-5)+'T09:00:00+03:00', ig_account:'boutich.co', ig_thread:'t3', ig_username:'merve.moda', name:'Merve (örnek)', phone:'', branch_id:null, interest:'', status:'ilgileniyor', summary:'Fiyat sordu, cevap bekleniyor.', follow_up_count:1},
+  ];
+  const fus = [{id:'df1', lead_id:'dl3', due_date:d(0), channel:'instagram_elle', text:'Merhaba Merve Hanım, Boutich Akademi\'den yazıyoruz. Dikiş eğitimi için yer ayırmamızı ister misiniz?', status:'taslak'},
+    {id:'df2', lead_id:'dl1', due_date:d(-1), channel:'whatsapp', text:'Merhaba Ayşe Hanım, Çarşamba 15:00 sınıfımızda yer var. Kaydınızı yapalım mı?', status:'taslak'}];
+  return {leads, fus}; }
+async function loadDm(){
+  const M = ui.dm ||= {tab:'ara', filter:'', leads:[], fus:[], busy:false, loaded:false, err:''};
+  if(DEMO){ if(!M.loaded){ const x = dmDemo(); M.leads = x.leads; M.fus = x.fus; M.loaded = true; } render(); return; }
+  M.busy = true; render();
+  const [a, b] = await Promise.all([dmq('leads').select('*').order('created_at',{ascending:false}).limit(1000), dmq('follow_ups').select('*').order('due_date')]);
+  M.busy = false;
+  if(a.error || b.error){ M.err = (a.error||b.error).message; render(); return; }
+  M.err = ''; M.leads = a.data||[]; M.fus = b.data||[]; M.loaded = true; render();
+}
+async function dmUpd(t, id, row){
+  const M = ui.dm; const list = t==='leads' ? M.leads : M.fus; const r = list.find(x=>x.id===id); if(!r) return false;
+  if(!DEMO){ const {error} = await dmq(t).update(row).eq('id', id); if(error){ toast('Kaydedilemedi: '+error.message); return false; } }
+  Object.assign(r, row); return true;
+}
+const dmWa = (phone, text) => { const d = ph10(phone); return d.length===10 ? `https://wa.me/90${d}${text?'?text='+encodeURIComponent(text):''}` : ''; };
+const dmTel = phone => { const d = ph10(phone); return d.length===10 ? `tel:+90${d}` : ''; };
+const dmWhen = ts => ts ? fdate(String(ts).slice(0,10)) + (String(ts).length>11 ? ' '+new Date(ts).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}) : '') : '';
+function dmLeadInfo(l){
+  const br = l.branch_id ? db.get('branches', l.branch_id)?.name : '';
+  const tel = dmTel(l.phone);
+  return `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b>${esc(l.name||l.ig_username||'İsimsiz')}</b>${l.ig_username?`<span class="small muted">@${esc(l.ig_username)}</span>`:''}${pill(...(DM_ST[l.status]||[l.status,'']))}</div>
+    <div class="small muted">${esc(dmWhen(l.created_at))}${l.ig_account?' · '+esc(l.ig_account):''}${br?' · '+esc(br):''}</div>
+    ${l.phone?`<div>${tel?`<a href="${tel}" class="btn sm" style="display:inline-flex">📞 ${esc(phoneFmt(l.phone))}</a>`:esc(l.phone)}</div>`:''}
+    ${l.interest?`<div class="small"><b>İstediği gün/saat:</b> ${esc(l.interest)}</div>`:''}
+    ${l.summary?`<div class="small">${esc(l.summary)}</div>`:''}
+    ${l.next_follow_up?`<div class="small muted">Tekrar aranacak: ${fdate(l.next_follow_up)}</div>`:''}
+    ${l.handled_by?`<div class="small muted">İlgilenen: ${esc(l.handled_by)}</div>`:''}`;
+}
+function vDm(){
+  const M = ui.dm; if(!M || (!M.loaded && !M.busy && !M.err)){ setTimeout(()=>loadDm()); return '<h1>DM Satıcı</h1><div class="empty">Yükleniyor…</div>'; }
+  const T = today();
+  const ara = M.leads.filter(l=>l.status==='aranacak').sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
+  const fus = M.fus.filter(f=>f.status==='taslak' && f.due_date && f.due_date <= T);
+  const tabs = [['ara',`Aranacaklar (${ara.length})`],['takip',`Bugünkü takipler (${fus.length})`],['hepsi',`Tümü (${M.leads.length})`]];
+  let body = '';
+  if(M.tab==='ara') body = ara.length ? `<div class="list">${ara.map(l=>`<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="grow stack" style="gap:4px;min-width:220px">${dmLeadInfo(l)}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="dmset" data-id="${l.id}" data-k="kayit_oldu">Kayıt oldu</button><button class="btn sm" data-act="dmfail" data-id="${l.id}">Ulaşılamadı</button><button class="btn sm ghost" data-act="dmset" data-id="${l.id}" data-k="kaybedildi">Vazgeçti</button></div></div>`).join('')}</div>` : '<div class="empty">Aranacak kimse yok.</div>';
+  if(M.tab==='takip') body = fus.length ? `<div class="list">${fus.map(f=>{ const l = M.leads.find(x=>x.id===f.lead_id)||{}; const wa = dmWa(l.phone, f.text);
+      return `<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="grow stack" style="gap:4px;min-width:220px">
+        <div class="row" style="gap:6px;flex-wrap:wrap"><b>${esc(l.name||l.ig_username||'İsimsiz')}</b>${l.ig_username?`<span class="small muted">@${esc(l.ig_username)}</span>`:''}${pill(DM_CH[f.channel]||f.channel||'','acc')}${f.due_date<T?pill(fdate(f.due_date)+' gecikti','warn'):''}</div>
+        <div style="white-space:pre-wrap;background:var(--bg2,#f4f1ea);padding:8px;border-radius:8px">${esc(f.text||'')}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="dmcopy" data-id="${f.id}">Kopyala</button>${wa?`<a class="btn sm" href="${wa}" target="_blank" rel="noopener">WhatsApp'ta aç</a>`:''}<button class="btn sm pri" data-act="dmfu" data-id="${f.id}" data-k="gonderildi">Gönderildi</button><button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button></div>
+      </div></div>`; }).join('')}</div>` : '<div class="empty">Bugün gönderilecek takip mesajı yok.</div>';
+  if(M.tab==='hepsi'){ const list = M.leads.filter(l=>!M.filter || l.status===M.filter);
+    body = `<div class="chips"><button class="chip ${!M.filter?'on':''}" data-act="dmfilter" data-k="">Hepsi</button>${Object.entries(DM_ST).map(([k,[t]])=>`<button class="chip ${M.filter===k?'on':''}" data-act="dmfilter" data-k="${k}">${t} (${M.leads.filter(l=>l.status===k).length})</button>`).join('')}</div>
+      ${list.length?`<div class="list">${list.map(l=>`<div class="item" style="align-items:flex-start"><div class="grow stack" style="gap:4px">${dmLeadInfo(l)}</div></div>`).join('')}</div>`:'<div class="empty">Bu durumda kimse yok.</div>'}`; }
+  return `<h1>DM Satıcı</h1>
+  <div class="hint">Instagram'dan yazan kişiler bot tarafından buraya eklenir. Aradığınız kişiyi işaretleyin, adınız kayda yazılır.</div>
+  ${M.err?`<div class="card" style="color:var(--bad)">Liste yüklenemedi: ${esc(M.err)} <button class="btn sm" data-act="dmreload">Tekrar dene</button></div>`:''}
+  <div class="row between" style="flex-wrap:wrap;gap:8px"><div class="chips" role="group">${tabs.map(([k,t])=>`<button class="chip ${M.tab===k?'on':''}" data-act="dmtab" data-k="${k}">${t}</button>`).join('')}</div><button class="btn sm ghost" data-act="dmreload">${M.busy?'Yükleniyor…':'Yenile'}</button></div>
+  <section class="card">${body}</section>`;
+}
+function sheetDmFail(id){
+  const l = ui.dm.leads.find(x=>x.id===id);
+  return () => `<div class="sheet-h"><h2>Ulaşılamadı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">${esc(l?.name||l?.ig_username||'')}</div>
+    <form class="stack" data-form="dmfail" data-id="${id}">
+      <label class="f">Ne zaman tekrar aransın<input id="dm-next" name="next" type="date" required value="${addDays(today(),2)}" min="${today()}"></label>
+      <div class="row"><button class="btn pri" type="submit">Kaydet</button></div>
+    </form>`;
+}
+
 /* ---------- olaylar ---------- */
 let toastT;
 function toast(m){ clearTimeout(toastT); document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; t.setAttribute('role','status'); document.body.appendChild(t); toastT = setTimeout(()=>t.remove(), 3200); }
@@ -2039,6 +2114,13 @@ document.addEventListener('click', async e => {
   try{
   switch(a){
     case 'close': close(); break;
+    case 'dmtab': ui.dm.tab = el.dataset.k; render(); break;
+    case 'dmfilter': ui.dm.filter = el.dataset.k; render(); break;
+    case 'dmreload': loadDm(); break;
+    case 'dmset': if(!isAdmin()) break; if(await dmUpd('leads', id, {status:el.dataset.k, handled_by:ME.name})){ render(); toast(el.dataset.k==='kayit_oldu' ? 'Kayıt oldu olarak işaretlendi. Kaydını Kayıt bölümünden açmayı unutmayın.' : 'Vazgeçti olarak işaretlendi'); } break;
+    case 'dmfail': if(!isAdmin()) break; open(sheetDmFail(id)); break;
+    case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
+    case 'dmfu': if(!isAdmin()) break; if(await dmUpd('follow_ups', id, {status:el.dataset.k, sent_at: el.dataset.k==='gonderildi' ? new Date().toISOString() : null})){ render(); toast(el.dataset.k==='gonderildi'?'Gönderildi olarak işaretlendi':'Atlandı'); } break;
     case 'useraccess': { const u = db.get('users',id); const on = el.dataset.v==='1';
       if(!on && !confirm(`${u.name} uygulamaya artık giremeyecek ve hiçbir bilgiyi göremeyecek. Telefonunda açık olsa bile veriler hemen kapanır. Kayıtları, sınıfları ve geçmişi silinmez. Devam edilsin mi?`)) break;
       await db.upd('users',id,{active:on}); render(); toast(on?'Erişim açıldı':'Erişim kapatıldı'); break; }
@@ -2236,6 +2318,8 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const fd = new FormData(f); const id = f.dataset.id;
   try{
+  if(kind==='dmfail'){ if(!isAdmin()) return; const next = fd.get('next'); if(!next){ toast('Tarih seçin'); return; }
+    if(await dmUpd('leads', id, {status:'arandi_ulasilamadi', next_follow_up:next, handled_by:ME.name})){ close(); toast('Ulaşılamadı, '+fdate(next)+' tekrar aranacak'); } return; }
   if(kind==='lead'){ if(!fd.get('phone') && !fd.get('name')){ toast('En azından telefon veya isim yazın'); return; } await saveLead(f); close(); toast('Aday kaydedildi'); }
   if(kind==='reg'){
     const d = ui.draft.reg; collectReg(f,d);
