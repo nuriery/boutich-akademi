@@ -456,6 +456,11 @@ function occIds(cid, weekStart){
     ids.set(k.student_id, {k, guest:null});
   }
   for(const a of D.attendance){ if(a.class_id===cid && (a.kind==='telafi'||a.kind==='ek') && a.date>=weekStart && a.date<=we && !isMoved(a) && !ids.has(a.student_id)) ids.set(a.student_id, {k:db.get('kurs',a.kur_id), guest:a}); }
+  // devamı "evet" denen ama yeni kuru henüz açılmamış öğrenci: kur bitince 4 hafta daha bu sınıfta yer tutar
+  for(const k of D.kurs){ if(k.class_id!==cid || k.status!=='aktif' || ids.has(k.student_id)) continue;
+    if(contOf(k)!=='evet' || hasNextKur(k)) continue;
+    const lc = lastCounted(k); const end = lc ? lc.date : kurEnd(k);
+    if(end < weekStart && weekStart <= addDays(end, 28)) ids.set(k.student_id, {k, guest:null, cont:true}); }
   return ids;
 }
 // kurun tahmini son haftası: plandaki 4 hafta; geride kalan (ders eksik) kur için kalan dersler bu haftadan itibaren sayılır.
@@ -463,8 +468,22 @@ function occIds(cid, weekStart){
 function kurEnd(k){ const ki = X.kur[k.id]; if(!ki) return k.start_date; const plan = ki.endDate; const T = today();
   if(ki.lessons>=DERS_PER_KUR || k.start_date > T) return plan;
   const proj = addDays(monday(T), 7*(DERS_PER_KUR-ki.lessons)-1); return proj > plan ? proj : plan; }
+// son derste eğitmene sorulan "devam edecek mi?" cevabı (attendance.cont, kurun son sayılan dersinde)
+const hasNextKur = k => X.kursOf(k.student_id).some(o=>o.seq>k.seq && o.status!=='iptal');
+function contOf(k){ if(!k) return null; for(const a of (X.attByKur[k.id]||[])) if(a.cont) return a.cont; return null; }
+const lastCounted = k => { const l = (X.attByKur[k.id]||[]).filter(cnt); return l.length>=DERS_PER_KUR ? l[DERS_PER_KUR-1] : null; };
 function lastWeekTag(k, W){ if(!k) return ''; const end = kurEnd(k); if(end < W || end > addDays(W,6)) return '';
-  const next = X.kursOf(k.student_id).some(o=>o.seq>k.seq); return next ? '' : pill('Son haftası, devamı yok','warn'); }
+  if(hasNextKur(k)) return ''; const c = contOf(k);
+  return c==='evet' ? pill('Devam edecek','ok') : c==='hayir' ? pill('Devam etmeyecek','warn') : pill('Son haftası, devamı belli değil','warn'); }
+function contBox(k, a, c, date){
+  // kurun son (4.) dersi işaretlendiyse ve sonraki kuru yoksa sor
+  if(!a || !cnt(a) || k.status!=='aktif' || hasNextKur(k)) return '';
+  const lc = lastCounted(k); if(!lc || lc.id!==a.id) return '';
+  const v = a.cont; const can = canEditAtt(k, c, date);
+  if(!can) return `<div class="small" style="flex:1 1 100%">Devam: <b>${v==='evet'?'edecek':v==='hayir'?'etmeyecek':'sorulmadı'}</b></div>`;
+  const b = (x,t) => `<button type="button" class="${v===x?'on-'+(x==='evet'?'var':'yok'):''}" data-act="cont" data-id="${a.id}" data-v="${x}" aria-pressed="${v===x}">${t}</button>`;
+  return `<div class="row" style="flex:1 1 100%;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg2,#f4f1ea);padding:6px 8px;border-radius:8px"><b class="small">Son dersi. Sonraki kura devam edecek mi?</b><div class="seg" role="group" aria-label="Devam edecek mi">${b('evet','Evet')}${b('hayir','Hayır')}</div>${!v?'<span class="small muted">Cevap yoksa devam etmeyecek sayılır.</span>':''}</div>`;
+}
 const classLoad = (cid, date) => occ(cid, monday(date || today()));
 function peakLoad(cid, start, weeks){ let best = {n:-1, week:monday(start)}; const m0 = monday(start); for(let w=0; w<Math.min(weeks,30); w++){ const wk = addDays(m0, 7*w); const n = occ(cid, wk); if(n > best.n) best = {n, week:wk}; } return best; }
 const maxCap = () => +SET().max_capacity || 6;
@@ -630,7 +649,7 @@ function vOzet(){
   const bankWait = D.bank_txs.filter(t=>t.status==='bekliyor');
   const todays = D.classes.filter(c=>c.active && c.weekday===wday(T)).sort(by('time'));
   const monthIn = sum(D.payments.filter(p=>month(p.date)===month(T)), p=>Number(p.amount));
-  const ending = Object.values(X.curKur).filter(k=>k && X.kur[k.id].lessons>=DERS_PER_KUR-1 && !X.kursOf(k.student_id).some(o=>o.seq>k.seq));
+  const ending = [...new Set([...Object.values(X.curKur).filter(k=>k && X.kur[k.id].lessons>=DERS_PER_KUR-1), ...D.kurs.filter(k=>k.status==='aktif' && contOf(k)==='evet')])].filter(k=>!hasNextKur(k) && contOf(k)!=='hayir');
   return `
   <div class="row between"><h1>Merhaba ${esc(ME.name)}</h1><span class="muted small">${fdateL(T)}</span></div>
   <div class="kpis">
@@ -644,7 +663,7 @@ function vOzet(){
       ${calls.length ? `<div class="list">${calls.slice(0,6).map(leadRow).join('')}</div>` : `<div class="empty">Bugün aranacak kimse yok.</div>`}
     </section>
     <section class="card"><div class="row between"><h2>Devam edecek mi?</h2><span class="small muted">Kurunun son dersi kalanlar</span></div>
-      ${ending.length ? `<div class="list">${ending.map(k=>{ const c = db.get('classes',k.class_id); return `<div class="item tap" data-act="student" data-id="${k.student_id}"><div class="grow"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${k.seq}. kur · ${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))}</div></div>${stitches(X.kur[k.id].lessons)}</div>`; }).join('')}</div><div class="small muted" style="margin-top:6px">Öğrenciyi açıp "Yeni kura devam" ile kaydını uzatın. Eğitmene devam primi otomatik yazılır.</div>` : `<div class="empty">Kuru bitmek üzere olan öğrenci yok.</div>`}
+      ${ending.length ? `<div class="list">${ending.map(k=>{ const c = db.get('classes',k.class_id); return `<div class="item tap" data-act="student" data-id="${k.student_id}"><div class="grow"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${k.seq}. kur · ${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))}</div></div>${contOf(k)==='evet'?pill('Devam edecek, kaydı açın','ok'):''}${stitches(X.kur[k.id].lessons)}</div>`; }).join('')}</div><div class="small muted" style="margin-top:6px">Öğrenciyi açıp "Yeni kura devam" ile kaydını uzatın. Eğitmene devam primi otomatik yazılır.</div>` : `<div class="empty">Kuru bitmek üzere olan öğrenci yok.</div>`}
     </section>
     <section class="card"><div class="row between"><h2>Bugünkü dersler</h2><a class="btn sm ghost" href="#dersler">Yoklama</a></div>
       ${todays.length ? `<div class="list">${todays.map(c=>{ const n = roster(c.id,T).length; const done = D.attendance.some(a=>a.class_id===c.id && a.date===T); return `<div class="item"><span class="slot">${c.time}</span><div class="grow"><div class="title">${esc(brName(c.branch_id))} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))} · ${n} öğrenci</div></div>${done?pill('Yoklama girildi','ok'):pill('Yoklama bekliyor','warn')}</div>`; }).join('')}</div>` : `<div class="empty">Bugün aktif sınıf yok.</div>`}
@@ -1207,10 +1226,10 @@ function rosterRow(r, c, date){
     </div>`;
   }
   const canEk = lessonsLeft(r.k, c.id, date) > 0;
-  if(!canEditAtt(r.k, c, date)) return `<div class="item" style="flex-wrap:wrap">${head()}<span class="small" title="${esc(attWhy(r.k,c))}">${!a?'girilmedi':st==='var'?'geldi ✓':st==='yok'?'gelmedi':st==='izinli'?'haber verdi':st} 🔒</span></div>`;
+  if(!canEditAtt(r.k, c, date)) return `<div class="item" style="flex-wrap:wrap">${head()}<span class="small" title="${esc(attWhy(r.k,c))}">${!a?'girilmedi':st==='var'?'geldi ✓':st==='yok'?'gelmedi':st==='izinli'?'haber verdi':st} 🔒</span>${contBox(r.k, a, c, date)}</div>`;
   const byTag = !a || a.planned || !a.by ? '' : (a.by===c.instructor_id ? (ME.id!==c.instructor_id ? pill('Eğitmen girdi','ok') : '') : (ME.id===c.instructor_id ? pill('Ofis girdi','acc') : ''));
   return `<div class="item" style="flex-wrap:wrap">${head(byTag)}
-    <div class="seg seg4" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button><button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" ${canEk?'':'disabled title="Bu kurda ders hakkı kalmadı"'} style="${canEk?'':'opacity:.45;cursor:not-allowed'}">Hızlandırılmış</button></div>
+    <div class="seg seg4" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button><button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" ${canEk?'':'disabled title="Bu kurda ders hakkı kalmadı"'} style="${canEk?'':'opacity:.45;cursor:not-allowed'}">Hızlandırılmış</button></div>${contBox(r.k, a, c, date)}
   </div>`;
 }
 function lessonsLeft(k, classId, date){
@@ -1334,7 +1353,7 @@ function sheetClassWeek(cid, date){
     const W = monday(date); const M = [...occIds(cid, W).entries()].map(([sid,v])=>({sid, ...v})).sort((a,b)=>(!!a.guest-!!b.guest) || stName(a.sid).localeCompare(stName(b.sid),'tr'));
     const n = M.length; const past = date < today();
     const row = m => { const k = m.k; const ki = k && X.kur[k.id]; const bal = X.balance(m.sid);
-      const tag = m.guest ? pill(m.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc') : k && k.start_date>=W && k.start_date<=addDays(W,6) ? pill(k.seq>1?'Bu hafta devam ediyor':'Bu hafta başlıyor','ok') : k && k.start_date>addDays(W,6) ? pill('Erken kayıt') : lastWeekTag(k, W);
+      const tag = m.cont ? pill('Devam edecek, yeni kaydı açılmalı','ok') : m.guest ? pill(m.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc') : k && k.start_date>=W && k.start_date<=addDays(W,6) ? pill(k.seq>1?'Bu hafta devam ediyor':'Bu hafta başlıyor','ok') : k && k.start_date>addDays(W,6) ? pill('Erken kayıt') : lastWeekTag(k, W);
       return `<div class="item tap" data-act="student" data-id="${m.sid}" style="flex-wrap:wrap"><div class="grow" style="min-width:170px"><div class="title">${esc(stName(m.sid))}</div><div class="small muted">${k?`${k.seq}. kur · ${ki?ki.lessons:0}/${DERS_PER_KUR} ders · başlangıç ${fdate(k.start_date)}`:''}${m.guest?` · ${fdate(m.guest.date)}`:''}</div></div><div class="row" style="gap:6px">${tag}${bal>0?pill('Borç '+tl(bal),'bad'):''}</div></div>`; };
     return `<div class="sheet-h"><h2>${GUN[c.weekday]} ${c.time} · ${esc(brName(c.branch_id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isAdmin()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
@@ -2114,6 +2133,10 @@ document.addEventListener('click', async e => {
   try{
   switch(a){
     case 'close': close(); break;
+    case 'cont': { const a = db.get('attendance', id); if(!a) break; const k = db.get('kurs', a.kur_id); const c = db.get('classes', a.class_id);
+      if(!canEditAtt(k, c, a.date)){ toast(attWhy(k,c)); break; }
+      const v = a.cont===el.dataset.v ? null : el.dataset.v; await db.upd('attendance', id, {cont:v}); render();
+      toast(v==='evet' ? 'Devam edecek: sınıfta yeri tutuluyor, ofis yeni kaydını açacak' : v==='hayir' ? 'Devam etmeyecek: sonraki haftalarda sınıftan düştü' : 'Cevap kaldırıldı'); break; }
     case 'dmtab': ui.dm.tab = el.dataset.k; render(); break;
     case 'dmfilter': ui.dm.filter = el.dataset.k; render(); break;
     case 'dmreload': loadDm(); break;
@@ -2184,7 +2207,7 @@ document.addEventListener('click', async e => {
       if(reason===null) break;
       for(const a of rows) await db.del('attendance', a.id);
       // aynı öğrencinin bu tarihten sonra başlayan kurları bir hafta ileri kayar
-      const sids = [...occIds(cid, monday(d)).entries()].filter(([s,v])=>!v.guest && v.k && v.k.class_id===cid && v.k.start_date<=d).map(([s])=>s);
+      const sids = [...occIds(cid, monday(d)).entries()].filter(([s,v])=>!v.guest && !v.cont && v.k && v.k.class_id===cid && v.k.start_date<=d).map(([s])=>s);
       const shifted = [];
       for(const sid of sids){ for(const k of X.kursOf(sid)){ if(k.start_date > d && k.status!=='iptal'){ await db.upd('kurs', k.id, {start_date: addDays(k.start_date,7)}); shifted.push(k.id); } } }
       await db.ins('class_cancels', {class_id:cid, date:d, reason:reason.trim(), shifted, by:ME.id});

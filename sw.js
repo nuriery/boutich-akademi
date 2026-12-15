@@ -1,4 +1,4 @@
-const CACHE = 'boutich-akademi-d57bc2e4';
+const CACHE = 'boutich-akademi-6d15c279';
 const SHELL = ['./','./index.html','./vendor/supabase.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE && k!=='boutich-share').map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
