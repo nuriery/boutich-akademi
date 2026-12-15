@@ -177,7 +177,7 @@ textarea{min-height:76px;resize:vertical}
 .slot{font-family:var(--f-display);font-weight:700;font-size:1.05rem;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
 #print-area{display:none;color:#000;background:#fff;font:9px/1.25 Arial,Helvetica,sans-serif}
-#print-area.measure{display:block;position:absolute;left:-10000px;top:0;width:283mm}
+#print-area.measure{display:block;position:absolute;left:0;top:0;width:283mm;z-index:-5}
 #print-area .pp h1{font-size:14px;margin:0 0 4px;color:#000}
 #print-area .pp .sub{font-size:9px;margin:0 0 6px;color:#333}
 #print-area .pp table{width:100%;border-collapse:collapse;table-layout:fixed}
@@ -1481,12 +1481,36 @@ function printPlan(){
       <table><thead><tr><th class="s"></th>${GUN.slice(1).map(g=>`<th>${g}</th>`).join('')}</tr></thead>
       <tbody>${SLOTS.map(t=>`<tr><th class="s">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>`; }).join('');
   const el = document.getElementById('print-area'); el.innerHTML = pages;
-  // tek sayfaya sığdır: A4 yatay kullanılabilir yükseklik ~196mm
-  el.classList.add('measure'); const pp = el.querySelector('.pp');
-  if(pp){ pp.style.zoom = ''; const mm = 3.7795; const maxH = 188*mm; const h = pp.getBoundingClientRect().height; if(h > maxH) pp.style.zoom = String(Math.floor(maxH/h*100)/100); }
-  el.classList.remove('measure');
-  const old = document.title; document.title = `Boutich sinif plani ${W}`;
-  setTimeout(()=>{ window.print(); document.title = old; }, 50);
+  makePlanPdf(el, `Boutich-sinif-plani-${brName(brId)}-${W}.pdf`);
+}
+const loadJs = src => new Promise((ok, no) => { if(document.querySelector(`script[src="${src}"]`)) return ok(); const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('yüklenemedi')); document.head.appendChild(t); });
+async function makePlanPdf(el, name){
+  // iPhone ana ekran uygulaması yazdırma penceresi açmıyor: PDF'i burada üretip paylaş / indir
+  toast('PDF hazırlanıyor…');
+  try{
+    const base = DEMO && location.protocol==='file:' ? '../pdfvend/' : 'vendor/';
+    await loadJs(DEMO && location.protocol==='file:' ? base+'html2canvas-1.4.1/dist/html2canvas.min.js' : base+'html2canvas.js');
+    await loadJs(DEMO && location.protocol==='file:' ? base+'jspdf-2.5.2/dist/jspdf.umd.min.js' : base+'jspdf.js');
+    el.classList.add('measure'); el.style.width = '1123px';
+    const canvas = await window.html2canvas(el.querySelector('.pp'), {scale:2, backgroundColor:'#ffffff', logging:false});
+    el.classList.remove('measure'); el.style.width = '';
+    const pdf = new window.jspdf.jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
+    const PW = 297, PH = 210, M = 7; const maxW = PW-2*M, maxH = PH-2*M;
+    const r = Math.min(maxW/canvas.width, maxH/canvas.height); const w = canvas.width*r, h = canvas.height*r;
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, w, h);
+    const blob = pdf.output('blob'); const file = new File([blob], name, {type:'application/pdf'});
+    if(ui.pdf?.url) URL.revokeObjectURL(ui.pdf.url);
+    ui.pdf = {file, name, url:URL.createObjectURL(blob), canShare: !!(navigator.canShare && navigator.canShare({files:[file]}))};
+    open(sheetPdf());
+  }catch(e){ el.classList.remove('measure'); el.style.width=''; toast('PDF hazırlanamadı: '+(e.message||'')); }
+}
+function sheetPdf(){
+  // paylaşma, dokunma anında çağrılmalı (iPhone kuralı); o yüzden hazır dosya için ayrı düğme
+  return () => { const P = ui.pdf; if(!P) return '';
+    return `<div class="sheet-h"><h2>PDF hazır</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">${esc(P.name)}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${P.canShare?`<button class="btn pri" data-act="sharepdf">Paylaş / Dosyalara kaydet</button>`:''}<a class="btn ${P.canShare?'':'pri'}" href="${P.url}" download="${esc(P.name)}" target="_blank" rel="noopener">PDF'i aç / indir</a></div>
+    <div class="small muted">iPhone'da "Paylaş / Dosyalara kaydet" ile WhatsApp'a gönderebilir ya da Dosyalar'a kaydedebilirsiniz.</div>`; };
 }
 function vSiniflar(){
   return `
@@ -2351,6 +2375,7 @@ document.addEventListener('click', async e => {
     case 'gridw': ui.gridWeek = +el.dataset.n===0 ? monday(today()) : addDays(ui.gridWeek || monday(today()), +el.dataset.n); render(); break;
     case 'griddetail': ui.draft = {}; ui.cwTab = 'hafta'; open(sheetClassWeek(id, el.dataset.d)); break;
     case 'printplan': printPlan(); break;
+    case 'sharepdf': { const P = ui.pdf; if(!P) break; try{ await navigator.share({files:[P.file], title:P.name}); }catch(err){ if(err?.name!=='AbortError') toast('Paylaşılamadı, "PDF\'i aç / indir"i deneyin'); } break; }
     case 'cwtab': ui.cwTab = el.dataset.k; render(); break;
     case 'gridpick': ui.draft = {}; open(sheetRegister({classId:id, date:el.dataset.d})); break;
     case 'editclass': open(sheetClass(id)); break;
