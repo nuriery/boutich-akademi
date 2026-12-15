@@ -1391,7 +1391,7 @@ function sheetClassWeek(cid, date){
       return `<div class="item tap" data-act="student" data-id="${m.sid}" style="flex-wrap:wrap"><div class="grow" style="min-width:170px"><div class="title">${esc(stName(m.sid))}</div><div class="small muted">${k?`${k.seq}. kur · ${ki?ki.lessons:0}/${DERS_PER_KUR} ders · başlangıç ${fdate(k.start_date)}`:''}${m.guest?` · ${fdate(m.guest.date)}`:''}</div></div><div class="row" style="gap:6px">${tag}${bal>0?pill('Borç '+tl(bal),'bad'):''}</div></div>`; };
     return `<div class="sheet-h"><h2>${GUN[c.weekday]} ${c.time} · ${esc(brName(c.branch_id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isAdmin()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
-    <div class="row" style="gap:8px;align-items:center">${(()=>{ const pk = periodLoad(cid, W).n; return `<span class="pill ${pk>=maxCap()?'bad':pk>=c.capacity?'warn':'ok'}" style="font-size:.95rem;padding:5px 12px">Dönem ${pk}/${c.capacity}</span><span class="small muted">bu hafta ${n} öğrenci</span>`; })()}${!c.active?pill('Pasif'):''}</div>
+    <div class="row" style="gap:8px;align-items:center">${(()=>{ const pk = periodLoad(cid, W).n; return `<span class="pill ${pk>=maxCap()?'bad':pk>=c.capacity?'warn':'ok'}" style="font-size:.95rem;padding:5px 12px">${n} - ${pk}/${c.capacity}</span><span class="small muted">bu hafta ${n} · 4 haftalık dönemde ${pk}</span>`; })()}${!c.active?pill('Pasif'):''}</div>
     <div class="chips" role="group"><button class="chip ${ui.cwTab!=='donem'?'on':''}" data-act="cwtab" data-k="hafta">Bu hafta (${n})</button><button class="chip ${ui.cwTab==='donem'?'on':''}" data-act="cwtab" data-k="donem">Dönem: 4 hafta (en kalabalık ${periodLoad(cid, W).n})</button></div>
     ${ui.cwTab==='donem' ? (()=>{ const P = periodMembers(cid, W).sort((a,b)=>a.first.localeCompare(b.first) || stName(a.sid).localeCompare(stName(b.sid),'tr'));
       const wk = i => { const x = addDays(W,7*i); return `${fdate(x)}: ${occ(cid,x)}`; };
@@ -1420,7 +1420,7 @@ function weekGrid(){
     if(!c.active) return `<td class="gc pas" title="Pasif">pasif</td>`;
     const n = occ(c.id, W); const pk = periodLoad(c.id, W).n; const cls = pk>=maxCap() ? 'full' : pk>=c.capacity ? 'warn' : pk>0 ? 'some' : 'free'; const cxl = cancelOf(c.id, date);
     const past = date < today();
-    return `<td class="gc ${cls}"><button type="button" data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b title="4 haftalık dönem">${pk}/${c.capacity}</b>${pk!==n?`<span title="Bu hafta derste olan">bu hf ${n}</span>`:''}<span>${cxl?'İPTAL':esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
+    return `<td class="gc ${cls}"><button type="button" data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b title="bu hafta - 4 haftalık dönem / kontenjan">${n} - ${pk}/${c.capacity}</b><span>${cxl?'İPTAL':esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
   return `<section class="card stack">
     <div class="row between"><h2>Haftalık doluluk</h2><div class="chips">${D.branches.map(b=>`<button class="chip ${b.id===br?'on':''}" data-act="gridbr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div></div>
     <div class="daynav"><button class="btn sm" data-act="gridw" data-n="-7" aria-label="Önceki hafta">‹</button><div class="grow">${fdate(W)} – ${fdate(addDays(W,6))}${W===monday(today())?' · bu hafta':''}</div><button class="btn sm" data-act="gridw" data-n="7" aria-label="Sonraki hafta">›</button></div>
@@ -1428,7 +1428,7 @@ function weekGrid(){
     <div class="scroll"><table class="grid-t"><thead><tr><th></th>${['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(g=>`<th>${g}</th>`).join('')}</tr></thead>
     <tbody>${SLOTS.map(t=>`<tr><th class="slot">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="row small muted" style="gap:12px"><span><i class="lg free"></i>boş</span><span><i class="lg some"></i>yer var</span><span><i class="lg warn"></i>kontenjan dolu, uyarıyla alınır</span><span><i class="lg full"></i>tamamen dolu</span></div>
-    <div class="small muted">Kutudaki büyük sayı 4 haftalık dönemin doluluğu (o haftadan itibaren 4 haftanın en kalabalık haftası). Farklıysa altında "bu hf" o haftaki öğrenci sayısıdır. Bir kutuya dokunun, o sınıfın o haftaki öğrenci listesi açılır. Oradan öğrenci ekleyebilirsiniz. İleri haftalara geçip erken rezervasyon alabilirsiniz. İleri haftalarda devam eden ve ileri tarihli kayıtlı öğrenciler sayılır; kuru biten ve yeni kur almamış öğrenci yer tutmaz.</div>
+    <div class="small muted">Kutuda "2 - 4/5" şöyle okunur: bu hafta 2 öğrenci var, 4 haftalık dönemde en kalabalık hafta 4 kişi, kontenjan 5. Renk dönem sayısına göre. Bir kutuya dokunun, o sınıfın o haftaki öğrenci listesi açılır. Oradan öğrenci ekleyebilirsiniz. İleri haftalara geçip erken rezervasyon alabilirsiniz. İleri haftalarda devam eden ve ileri tarihli kayıtlı öğrenciler sayılır; kuru biten ve yeni kur almamış öğrenci yer tutmaz.</div>
   </section>`;
 }
 function vSiniflar(){
@@ -1440,7 +1440,7 @@ function vSiniflar(){
     return `<section class="card"><div class="row between"><h2>${esc(b.name)}</h2><span class="small muted">${C.filter(c=>c.active).length} aktif sınıf</span></div>
     <div class="list">${C.map(c=>{ const nw = classLoad(c.id); const n = periodLoad(c.id).n; const left = c.capacity-n;
       return `<div class="item tap" data-act="griddetail" data-id="${c.id}" data-d="${nextWd(c.weekday)}"><span class="slot" style="width:52px">${c.time}</span><div class="grow"><div class="title">${GUN[c.weekday]} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))}</div></div>
-      ${!c.active?pill('Pasif'):n>=maxCap()?pill('Tamamen dolu','bad'):left<=0?pill('Dolu, +'+(maxCap()-n)+' uyarıyla','warn'):pill(`${left} yer boş`, left<=1?'warn':'ok')}<span class="small muted num" title="bu hafta / 4 haftalık dönem">${n}/${c.capacity}${n!==nw?` · bu hafta ${nw}`:''}</span></div>`; }).join('') || '<div class="empty">Sınıf yok.</div>'}</div></section>`; }).join('')}`;
+      ${!c.active?pill('Pasif'):n>=maxCap()?pill('Tamamen dolu','bad'):left<=0?pill('Dolu, +'+(maxCap()-n)+' uyarıyla','warn'):pill(`${left} yer boş`, left<=1?'warn':'ok')}<span class="small muted num" title="bu hafta / 4 haftalık dönem">${nw} - ${n}/${c.capacity}</span></div>`; }).join('') || '<div class="empty">Sınıf yok.</div>'}</div></section>`; }).join('')}`;
 }
 function sheetClass(id){
   const c = id ? db.get('classes',id) : {branch_id:D.branches[0].id,weekday:1,time:'10:00',instructor_id:'',level:'temel',capacity:+SET().capacity||5,active:true};
