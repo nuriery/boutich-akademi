@@ -1229,7 +1229,7 @@ function rosterRow(r, c, date){
   const s = db.get('students',r.k.student_id); const ki = X.kur[r.k.id]; const bal = X.balance(s.id);
   const a = r.att, st = a?.status;
   const opt = (v,t,on) => `<button type="button" class="${on?'on-'+v:''}" data-act="mark" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
-  const head = (tag) => `<div class="grow" style="min-width:150px"><div class="title">${esc(s.name)} ${tag||''}</div>
+  const head = (tag) => `<div class="grow" style="min-width:150px"><div class="title"><a href="#" data-act="student" data-id="${s.id}" style="color:inherit;text-decoration:underline;text-decoration-color:var(--line,#ccc);text-underline-offset:3px">${esc(s.name)}</a> ${tag||''}</div>
       <div class="small muted row" style="gap:6px">${r.k.seq}. kur ${stitches(ki.lessons)} ${ki.lessons}/${DERS_PER_KUR} ders ${bal>0?`<span style="color:var(--bad)">· ${tl(bal)} borç</span>`:''}</div></div>`;
   if(r.guest){
     const kindTxt = a.kind==='ek' ? 'Hızlandırılmış' : 'Telafi';
@@ -2217,7 +2217,7 @@ document.addEventListener('click', async e => {
     case 'lead2reg': { const form = el.closest('form'); if(form) await saveLead(form, true); ui.draft = {}; open(sheetRegister({leadId:id})); break; }
     case 'newreg': ui.draft = {}; open(sheetRegister()); break;
     case 'continue': ui.draft = {}; open(sheetRegister({studentId:id})); break;
-    case 'student': ui.draft = {}; open(sheetStudent(id)); break;
+    case 'student': ui.draft = {}; if(ui.sheet && ui.sheet._cls) ui.backSheet = ui.sheet; open(sheetStudent(id)); break;
     case 'editstu': open(sheetEditStudent(id)); break;
     case 'movekur': open(sheetMoveKur(id)); break;
     case 'editreg': ui.draft = {}; open(sheetEditReg(id)); break;
