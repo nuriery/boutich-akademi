@@ -474,15 +474,35 @@ function contOf(k){ if(!k) return null; for(const a of (X.attByKur[k.id]||[])) i
 const lastCounted = k => { const l = (X.attByKur[k.id]||[]).filter(cnt); return l.length>=DERS_PER_KUR ? l[DERS_PER_KUR-1] : null; };
 function lastWeekTag(k, W){ if(!k) return ''; const end = kurEnd(k); if(end < W || end > addDays(W,6)) return '';
   if(hasNextKur(k)) return ''; const c = contOf(k);
-  return c==='evet' ? pill('Devam edecek','ok') : c==='hayir' ? pill('Devam etmeyecek','warn') : pill('Son haftası, devamı belli değil','warn'); }
+  return c==='evet' ? pill('Devam edecek','ok') : c==='baska' ? pill('Başka sınıfa geçecek','acc') : c==='hayir' ? pill('Devam etmeyecek','warn') : pill('Son haftası, devamı belli değil','warn'); }
+async function contKur(k, start, undo){
+  // aynı sınıftan devam: sonraki kuru aç (eğitmen de yapabilsin diye sunucuda yetkili fonksiyon) / geri al
+  if(DEMO){
+    if(undo){ for(const r of D.registrations.filter(r=>r.cont_from===k.id && r.status==='aktif')){
+        if(D.payments.some(p=>p.registration_id===r.id) || D.kurs.some(x=>x.registration_id===r.id && (X.attByKur[x.id]||[]).length)) throw new Error('Açılan kura ödeme ya da yoklama girilmiş, ofis düzeltmeli');
+        for(const x of D.kurs.filter(x=>x.registration_id===r.id)) await db.del('kurs', x.id); await db.del('registrations', r.id); } return; }
+    if(hasNextKur(k)) return; const P = PKG['1ay'];
+    const r = await db.ins('registrations', {student_id:k.student_id, package:'1ay', price:P?.fiyat||6000, kur_count:1, created_at:today(), created_by:ME.id, status:'aktif', cont_from:k.id});
+    await db.ins('kurs', {registration_id:r.id, student_id:k.student_id, class_id:k.class_id, seq:k.seq+1, idx:1, start_date:start, status:'aktif'}); return; }
+  const {error} = await sb.rpc('cont_same_class', {p_kur:k.id, p_start:start||'', p_undo:!!undo}); if(error) throw error;
+  for(const t of ['registrations','kurs']){ const {data, error:e2} = await sb.from(t).select('*').eq('student_id', k.student_id); if(e2) throw e2;
+    D[t] = D[t].filter(r=>r.student_id!==k.student_id).concat(data||[]); }
+}
+async function contTask(k, v){
+  const name = stName(k.student_id); const c = db.get('classes', k.class_id);
+  const title = v==='baska' ? `${name} devam edecek, başka sınıfa yerleştirin` : `${name} devam etmeyecek, arayıp nedenini sorun`;
+  if(D.tasks.some(t=>t.title===title && t.status==='acik')) return;
+  await db.ins('tasks', {kind:'talep', title, body:`${k.seq}. kurunu ${clsLabel(c)} sınıfında bitirdi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+}
 function contBox(k, a, c, date){
   // kurun son (4.) dersi işaretlendiyse ve sonraki kuru yoksa sor
-  if(!a || !cnt(a) || k.status!=='aktif' || hasNextKur(k)) return '';
+  if(!a || !cnt(a) || k.status!=='aktif' || (hasNextKur(k) && !D.registrations.some(r=>r.cont_from===k.id && r.status==='aktif'))) return '';
   const lc = lastCounted(k); if(!lc || lc.id!==a.id) return '';
   const v = a.cont; const can = canEditAtt(k, c, date);
   if(!can) return `<div class="small" style="flex:1 1 100%">Devam: <b>${v==='evet'?'edecek':v==='hayir'?'etmeyecek':'sorulmadı'}</b></div>`;
-  const b = (x,t) => `<button type="button" class="${v===x?'on-'+(x==='evet'?'var':'yok'):''}" data-act="cont" data-id="${a.id}" data-v="${x}" aria-pressed="${v===x}">${t}</button>`;
-  return `<div class="row" style="flex:1 1 100%;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg2,#f4f1ea);padding:6px 8px;border-radius:8px"><b class="small">Son dersi. Sonraki kura devam edecek mi?</b><div class="seg" role="group" aria-label="Devam edecek mi">${b('evet','Evet')}${b('hayir','Hayır')}</div>${!v?'<span class="small muted">Cevap yoksa devam etmeyecek sayılır.</span>':''}</div>`;
+  const b = (x,t) => `<button type="button" class="${v===x?'on-'+(x==='hayir'?'yok':'var'):''}" data-act="cont" data-id="${a.id}" data-v="${x}" aria-pressed="${v===x}">${t}</button>`;
+  const info = v==='evet' ? 'Yeni kuru aynı sınıfa açıldı. Ödemesi her zamanki gibi ayrıca girilir.' : v==='baska' ? 'Ofise görev gitti, başka sınıfa yerleştirecekler.' : v==='hayir' ? 'Ofise takip görevi gitti. Sonraki haftalarda sınıftan düşer.' : 'Cevap yoksa devam etmeyecek sayılır.';
+  return `<div class="stack" style="flex:1 1 100%;gap:6px;background:var(--bg2,#f4f1ea);padding:6px 8px;border-radius:8px"><b class="small">Son dersi. Sonraki kura devam edecek mi?</b><div class="seg" role="group" aria-label="Devam edecek mi" style="flex-wrap:wrap">${b('evet','Evet, aynı sınıfta')}${b('baska','Evet, başka sınıfta')}${b('hayir','Hayır')}</div><span class="small muted">${info}</span></div>`;
 }
 const classLoad = (cid, date) => occ(cid, monday(date || today()));
 function peakLoad(cid, start, weeks){ let best = {n:-1, week:monday(start)}; const m0 = monday(start); for(let w=0; w<Math.min(weeks,30); w++){ const wk = addDays(m0, 7*w); const n = occ(cid, wk); if(n > best.n) best = {n, week:wk}; } return best; }
@@ -649,7 +669,7 @@ function vOzet(){
   const bankWait = D.bank_txs.filter(t=>t.status==='bekliyor');
   const todays = D.classes.filter(c=>c.active && c.weekday===wday(T)).sort(by('time'));
   const monthIn = sum(D.payments.filter(p=>month(p.date)===month(T)), p=>Number(p.amount));
-  const ending = [...new Set([...Object.values(X.curKur).filter(k=>k && X.kur[k.id].lessons>=DERS_PER_KUR-1), ...D.kurs.filter(k=>k.status==='aktif' && contOf(k)==='evet')])].filter(k=>!hasNextKur(k) && contOf(k)!=='hayir');
+  const ending = [...new Set([...Object.values(X.curKur).filter(k=>k && X.kur[k.id].lessons>=DERS_PER_KUR-1), ...D.kurs.filter(k=>k.status==='aktif' && ['evet','baska'].includes(contOf(k)))])].filter(k=>!hasNextKur(k) && contOf(k)!=='hayir');
   return `
   <div class="row between"><h1>Merhaba ${esc(ME.name)}</h1><span class="muted small">${fdateL(T)}</span></div>
   <div class="kpis">
@@ -663,7 +683,7 @@ function vOzet(){
       ${calls.length ? `<div class="list">${calls.slice(0,6).map(leadRow).join('')}</div>` : `<div class="empty">Bugün aranacak kimse yok.</div>`}
     </section>
     <section class="card"><div class="row between"><h2>Devam edecek mi?</h2><span class="small muted">Kurunun son dersi kalanlar</span></div>
-      ${ending.length ? `<div class="list">${ending.map(k=>{ const c = db.get('classes',k.class_id); return `<div class="item tap" data-act="student" data-id="${k.student_id}"><div class="grow"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${k.seq}. kur · ${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))}</div></div>${contOf(k)==='evet'?pill('Devam edecek, kaydı açın','ok'):''}${stitches(X.kur[k.id].lessons)}</div>`; }).join('')}</div><div class="small muted" style="margin-top:6px">Öğrenciyi açıp "Yeni kura devam" ile kaydını uzatın. Eğitmene devam primi otomatik yazılır.</div>` : `<div class="empty">Kuru bitmek üzere olan öğrenci yok.</div>`}
+      ${ending.length ? `<div class="list">${ending.map(k=>{ const c = db.get('classes',k.class_id); return `<div class="item tap" data-act="student" data-id="${k.student_id}"><div class="grow"><div class="title">${esc(stName(k.student_id))}</div><div class="small muted">${k.seq}. kur · ${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))}</div></div>${contOf(k)==='baska'?pill('Başka sınıfa yerleştirin','warn'):contOf(k)==='evet'?pill('Devam edecek','ok'):''}${stitches(X.kur[k.id].lessons)}</div>`; }).join('')}</div><div class="small muted" style="margin-top:6px">Öğrenciyi açıp "Yeni kura devam" ile kaydını uzatın. Eğitmene devam primi otomatik yazılır.</div>` : `<div class="empty">Kuru bitmek üzere olan öğrenci yok.</div>`}
     </section>
     <section class="card"><div class="row between"><h2>Bugünkü dersler</h2><a class="btn sm ghost" href="#dersler">Yoklama</a></div>
       ${todays.length ? `<div class="list">${todays.map(c=>{ const n = roster(c.id,T).length; const done = D.attendance.some(a=>a.class_id===c.id && a.date===T); return `<div class="item"><span class="slot">${c.time}</span><div class="grow"><div class="title">${esc(brName(c.branch_id))} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))} · ${n} öğrenci</div></div>${done?pill('Yoklama girildi','ok'):pill('Yoklama bekliyor','warn')}</div>`; }).join('')}</div>` : `<div class="empty">Bugün aktif sınıf yok.</div>`}
@@ -2135,8 +2155,14 @@ document.addEventListener('click', async e => {
     case 'close': close(); break;
     case 'cont': { const a = db.get('attendance', id); if(!a) break; const k = db.get('kurs', a.kur_id); const c = db.get('classes', a.class_id);
       if(!canEditAtt(k, c, a.date)){ toast(attWhy(k,c)); break; }
-      const v = a.cont===el.dataset.v ? null : el.dataset.v; await db.upd('attendance', id, {cont:v}); render();
-      toast(v==='evet' ? 'Devam edecek: sınıfta yeri tutuluyor, ofis yeni kaydını açacak' : v==='hayir' ? 'Devam etmeyecek: sonraki haftalarda sınıftan düştü' : 'Cevap kaldırıldı'); break; }
+      const v = a.cont===el.dataset.v ? null : el.dataset.v; const prev = a.cont;
+      if(prev==='evet' && v!=='evet'){ try{ await contKur(k, null, true); }catch(e){ toast(e.message||'Geri alınamadı'); break; } }
+      if(v==='evet'){ const kc = db.get('classes', k.class_id) || c; let st = addDays(a.date, 1); while(wday(st)!==kc.weekday) st = addDays(st, 1);
+        try{ await contKur(k, st, false); }catch(e){ toast('Yeni kur açılamadı: '+(e.message||'')); break; } }
+      await db.upd('attendance', id, {cont:v});
+      if(v==='baska' || v==='hayir') await contTask(k, v);
+      render();
+      toast(v==='evet' ? 'Yeni kuru aynı sınıfa açıldı' : v==='baska' ? 'Ofise "başka sınıfa yerleştir" görevi gitti' : v==='hayir' ? 'Ofise takip görevi gitti, sonraki haftalarda sınıftan düştü' : 'Cevap kaldırıldı'); break; }
     case 'dmtab': ui.dm.tab = el.dataset.k; render(); break;
     case 'dmfilter': ui.dm.filter = el.dataset.k; render(); break;
     case 'dmreload': loadDm(); break;
