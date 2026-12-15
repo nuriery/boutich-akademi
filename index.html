@@ -163,7 +163,7 @@ textarea{min-height:76px;resize:vertical}
 .grid-t th{font-size:.76rem;color:var(--muted);font-weight:600;text-align:center}
 .grid-t th.slot{font-size:.86rem;color:var(--ink);text-align:right;padding-right:4px}
 .gc{text-align:center;border-radius:8px;height:46px;font-size:.78rem}
-.gc button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:46px;border-radius:8px}
+.gc button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:46px;padding:2px 0;border-radius:8px}
 .gc button:disabled{cursor:default;opacity:.55}
 .gc button:focus-visible{outline:2px solid var(--accent)}
 .gc b{font-variant-numeric:tabular-nums;font-size:.9rem}
@@ -507,6 +507,14 @@ function contBox(k, a, c, date){
 const classLoad = (cid, date) => occ(cid, monday(date || today()));
 function peakLoad(cid, start, weeks){ let best = {n:-1, week:monday(start)}; const m0 = monday(start); for(let w=0; w<Math.min(weeks,30); w++){ const wk = addDays(m0, 7*w); const n = occ(cid, wk); if(n > best.n) best = {n, week:wk}; } return best; }
 const maxCap = () => +SET().max_capacity || 6;
+const PERIOD_W = 4;   // dönem = 4 hafta
+const periodLoad = (cid, start) => peakLoad(cid, start || today(), PERIOD_W);
+function periodMembers(cid, W){
+  // 4 haftalık dönemde bu sınıfta olacak herkes: ilk ve son haftası
+  const m = new Map();
+  for(let i=0;i<PERIOD_W;i++){ const wk = addDays(W, 7*i); for(const [sid,v] of occIds(cid, wk)){ const e = m.get(sid); if(e){ e.last = wk; e.weeks++; if(v.guest) e.guest = true; } else m.set(sid, {sid, first:wk, last:wk, weeks:1, k:v.k, guest:!!v.guest, cont:!!v.cont}); } }
+  return [...m.values()];
+}
 
 /* ---------- banka maili okuma ---------- */
 function parseBank(text){
@@ -1028,7 +1036,7 @@ function sheetRegister(opts={}){
         <label class="f">Şube<select id="reg-branch" name="branch_id" data-change="regf">${D.branches.map(b=>`<option value="${b.id}" ${d.branch_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label>
         <label class="f">Paket<select id="reg-pkg" name="package" data-change="regf">${Object.entries(PKG).map(([k,v])=>`<option value="${k}" ${d.package===k?'selected':''}>${v.ad}</option>`).join('')}</select></label>
         <label class="f">Ücret (TL)<input id="reg-price" name="price" type="number" inputmode="numeric" value="${price}" data-change="regf"></label>
-        <label class="f">Sınıf<select id="reg-class" name="class_id" required data-change="regf"><option value="">Seçin</option>${classes.map(c=>{ const n = classLoad(c.id, refDate); return `<option value="${c.id}" ${d.class_id===c.id?'selected':''} ${n>=maxCap() && d.class_id!==c.id?'disabled':''}>${GUN[c.weekday]} ${c.time} · ${LEVEL[c.level]} · ${esc(usName(c.instructor_id))} (${n}/${c.capacity}${n>=c.capacity?' dolu':''})</option>`; }).join('')}</select></label>
+        <label class="f">Sınıf<select id="reg-class" name="class_id" required data-change="regf"><option value="">Seçin</option>${classes.map(c=>{ const n = peakLoad(c.id, refDate, P.kur*DERS_PER_KUR).n; return `<option value="${c.id}" ${d.class_id===c.id?'selected':''} ${n>=maxCap() && d.class_id!==c.id?'disabled':''}>${GUN[c.weekday]} ${c.time} · ${LEVEL[c.level]} · ${esc(usName(c.instructor_id))} (${n}/${c.capacity}${n>=c.capacity?' dolu':''})</option>`; }).join('')}</select></label>
         <label class="f">İlk ders tarihi<input id="reg-start" name="start_date" type="date" data-change="regf" value="${esc(d.start_date||nextDate)}"></label>
       </div>
       ${(()=>{ if(!cls) return ''; const already = d.studentId && X.curKur[d.studentId]?.class_id===cls.id; if(already) return ''; const pk = peakLoad(cls.id, refDate, P.kur*DERS_PER_KUR);
@@ -1384,7 +1392,12 @@ function sheetClassWeek(cid, date){
     return `<div class="sheet-h"><h2>${GUN[c.weekday]} ${c.time} · ${esc(brName(c.branch_id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isAdmin()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
     <div class="row" style="gap:8px;align-items:center"><span class="pill ${n>=maxCap()?'bad':n>=c.capacity?'warn':'ok'}" style="font-size:.95rem;padding:5px 12px">${n}/${c.capacity} öğrenci</span>${!c.active?pill('Pasif'):''}</div>
-    ${(()=>{ const SD = addDays(W, c.weekday-1); const canAtt = isAdmin() || c.instructor_id===ME.id;
+    <div class="chips" role="group"><button class="chip ${ui.cwTab!=='donem'?'on':''}" data-act="cwtab" data-k="hafta">Bu hafta (${n})</button><button class="chip ${ui.cwTab==='donem'?'on':''}" data-act="cwtab" data-k="donem">Dönem: 4 hafta (en kalabalık ${periodLoad(cid, W).n})</button></div>
+    ${ui.cwTab==='donem' ? (()=>{ const P = periodMembers(cid, W).sort((a,b)=>a.first.localeCompare(b.first) || stName(a.sid).localeCompare(stName(b.sid),'tr'));
+      const wk = i => { const x = addDays(W,7*i); return `${fdate(x)}: ${occ(cid,x)}`; };
+      return `<section class="card stack"><div class="small muted">${fdate(W)} – ${fdate(addDays(W,7*PERIOD_W-1))} · haftalara göre: ${[0,1,2,3].map(wk).join(' · ')}</div>
+        ${P.length?`<div class="list">${P.map(e=>{ const tag = e.cont ? pill('Devam edecek','ok') : e.guest ? pill('Telafi / hızlandırılmış','acc') : e.first>W ? pill(fdate(e.first)+' haftası başlıyor','acc') : e.last<addDays(W,7*(PERIOD_W-1)) ? pill('Dönem içinde bitiyor','warn') : pill('Tüm dönem','ok');
+          return `<div class="item tap" data-act="student" data-id="${e.sid}" style="flex-wrap:wrap"><div class="grow" style="min-width:170px"><div class="title">${esc(stName(e.sid))}</div><div class="small muted">${fdate(e.first)} – ${fdate(e.k && !e.cont && !e.guest ? kurEnd(e.k) : addDays(e.last,6))}${e.k?` · ${e.k.seq}. kur`:''}</div></div>${tag}</div>`; }).join('')}</div>`:'<div class="empty">Bu dönemde öğrenci yok.</div>'}</section>`; })() : (()=>{ const SD = addDays(W, c.weekday-1); const canAtt = isAdmin() || c.instructor_id===ME.id;
       const cx0 = cancelOf(cid, SD);
       if(!canAtt || SD > today()) return `<section class="card">${cx0?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${pill('İptal (bizden)','acc')}<span class="small">${fdate(SD)} · ${esc(cx0.reason||'')}</span></div>`:''}${n?`<div class="list">${M.map(row).join('')}</div>`:'<div class="empty">Bu hafta bu sınıfta öğrenci yok.</div>'}${canAtt && n && !cx0 ? `<div class="small muted" style="margin-top:6px">Yoklama ders günü (${fdate(SD)}) açılır.</div>`:''}${isAdmin()?`<div class="row" style="margin-top:6px">${cx0?`<button class="btn sm" data-act="uncancel" data-id="${cx0.id}">İptali geri al</button>`:`<button class="btn sm ghost danger" data-act="cancelday" data-c="${cid}" data-d="${SD}">${fdate(SD)} dersini iptal et (bizden)</button>`}</div>`:''}</section>`;
       const cx = cancelOf(cid, SD);
@@ -1405,9 +1418,9 @@ function weekGrid(){
   const cell = (w,t) => { const c = C.find(c=>c.weekday===w && c.time===t); const date = addDays(W,w-1);
     if(!c) return `<td class="gc none">·</td>`;
     if(!c.active) return `<td class="gc pas" title="Pasif">pasif</td>`;
-    const n = occ(c.id, W); const cls = n>=maxCap() ? 'full' : n>=c.capacity ? 'warn' : n>0 ? 'some' : 'free'; const cxl = cancelOf(c.id, date);
+    const n = occ(c.id, W); const pk = periodLoad(c.id, W).n; const cls = pk>=maxCap() ? 'full' : pk>=c.capacity ? 'warn' : pk>0 ? 'some' : 'free'; const cxl = cancelOf(c.id, date);
     const past = date < today();
-    return `<td class="gc ${cls}"><button type="button" data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b>${n}/${c.capacity}</b><span>${cxl?'İPTAL':esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
+    return `<td class="gc ${cls}"><button type="button" data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b>${n}/${c.capacity}</b>${pk!==n?`<span title="4 haftalık dönemin en kalabalık haftası">dönem ${pk}</span>`:''}<span>${cxl?'İPTAL':esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
   return `<section class="card stack">
     <div class="row between"><h2>Haftalık doluluk</h2><div class="chips">${D.branches.map(b=>`<button class="chip ${b.id===br?'on':''}" data-act="gridbr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div></div>
     <div class="daynav"><button class="btn sm" data-act="gridw" data-n="-7" aria-label="Önceki hafta">‹</button><div class="grow">${fdate(W)} – ${fdate(addDays(W,6))}${W===monday(today())?' · bu hafta':''}</div><button class="btn sm" data-act="gridw" data-n="7" aria-label="Sonraki hafta">›</button></div>
@@ -1415,7 +1428,7 @@ function weekGrid(){
     <div class="scroll"><table class="grid-t"><thead><tr><th></th>${['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(g=>`<th>${g}</th>`).join('')}</tr></thead>
     <tbody>${SLOTS.map(t=>`<tr><th class="slot">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="row small muted" style="gap:12px"><span><i class="lg free"></i>boş</span><span><i class="lg some"></i>yer var</span><span><i class="lg warn"></i>kontenjan dolu, uyarıyla alınır</span><span><i class="lg full"></i>tamamen dolu</span></div>
-    <div class="small muted">Bir kutuya dokunun, o sınıfın o haftaki öğrenci listesi açılır. Oradan öğrenci ekleyebilirsiniz. İleri haftalara geçip erken rezervasyon alabilirsiniz. İleri haftalarda devam eden ve ileri tarihli kayıtlı öğrenciler sayılır; kuru biten ve yeni kur almamış öğrenci yer tutmaz.</div>
+    <div class="small muted">Kutudaki ilk sayı o haftanın öğrencisi; "dönem" o haftadan itibaren 4 haftanın en kalabalık haftası. Renk döneme göre. Bir kutuya dokunun, o sınıfın o haftaki öğrenci listesi açılır. Oradan öğrenci ekleyebilirsiniz. İleri haftalara geçip erken rezervasyon alabilirsiniz. İleri haftalarda devam eden ve ileri tarihli kayıtlı öğrenciler sayılır; kuru biten ve yeni kur almamış öğrenci yer tutmaz.</div>
   </section>`;
 }
 function vSiniflar(){
@@ -1425,9 +1438,9 @@ function vSiniflar(){
   <section class="card"><h2>Eğitmenler</h2><div class="list">${D.users.filter(u=>u.role==='instructor' && u.active!==false).map(u=>{ const C = D.classes.filter(c=>c.instructor_id===u.id && c.active); const n = new Set(C.flatMap(c=>[...occIds(c.id, monday(today())).keys()])).size; return `<div class="item tap" data-act="edituser" data-id="${u.id}"><div class="grow"><div class="title">${esc(u.name)}</div><div class="small muted">${C.length} sınıf · ${[...new Set(C.map(c=>brName(c.branch_id)))].join(', ')||'sınıfı yok'}</div></div>${pill(n+' öğrenci','ok')}</div>`; }).join('')||'<div class="empty">Eğitmen yok.</div>'}</div></section>
   ${D.branches.map(b=>{ const C = D.classes.filter(c=>c.branch_id===b.id).sort((a,b)=>a.weekday-b.weekday||a.time.localeCompare(b.time));
     return `<section class="card"><div class="row between"><h2>${esc(b.name)}</h2><span class="small muted">${C.filter(c=>c.active).length} aktif sınıf</span></div>
-    <div class="list">${C.map(c=>{ const n = classLoad(c.id); const left = c.capacity-n;
+    <div class="list">${C.map(c=>{ const nw = classLoad(c.id); const n = periodLoad(c.id).n; const left = c.capacity-n;
       return `<div class="item tap" data-act="griddetail" data-id="${c.id}" data-d="${nextWd(c.weekday)}"><span class="slot" style="width:52px">${c.time}</span><div class="grow"><div class="title">${GUN[c.weekday]} · ${LEVEL[c.level]}</div><div class="small muted">${esc(usName(c.instructor_id))}</div></div>
-      ${!c.active?pill('Pasif'):n>=maxCap()?pill('Tamamen dolu','bad'):left<=0?pill('Dolu, +'+(maxCap()-n)+' uyarıyla','warn'):pill(`${left} yer boş`, left<=1?'warn':'ok')}<span class="small muted num">${n}/${c.capacity}</span></div>`; }).join('') || '<div class="empty">Sınıf yok.</div>'}</div></section>`; }).join('')}`;
+      ${!c.active?pill('Pasif'):n>=maxCap()?pill('Tamamen dolu','bad'):left<=0?pill('Dolu, +'+(maxCap()-n)+' uyarıyla','warn'):pill(`${left} yer boş`, left<=1?'warn':'ok')}<span class="small muted num" title="bu hafta / 4 haftalık dönem">${nw}/${c.capacity}${n!==nw?` · dönem ${n}`:''}</span></div>`; }).join('') || '<div class="empty">Sınıf yok.</div>'}</div></section>`; }).join('')}`;
 }
 function sheetClass(id){
   const c = id ? db.get('classes',id) : {branch_id:D.branches[0].id,weekday:1,time:'10:00',instructor_id:'',level:'temel',capacity:+SET().capacity||5,active:true};
@@ -2279,7 +2292,8 @@ document.addEventListener('click', async e => {
     case 'newclass': open(sheetClass(null)); break;
     case 'gridbr': ui.gridBranch = id; render(); break;
     case 'gridw': ui.gridWeek = +el.dataset.n===0 ? monday(today()) : addDays(ui.gridWeek || monday(today()), +el.dataset.n); render(); break;
-    case 'griddetail': ui.draft = {}; open(sheetClassWeek(id, el.dataset.d)); break;
+    case 'griddetail': ui.draft = {}; ui.cwTab = 'hafta'; open(sheetClassWeek(id, el.dataset.d)); break;
+    case 'cwtab': ui.cwTab = el.dataset.k; render(); break;
     case 'gridpick': ui.draft = {}; open(sheetRegister({classId:id, date:el.dataset.d})); break;
     case 'editclass': open(sheetClass(id)); break;
     case 'takecash': open(sheetTakeCash(id)); break;
@@ -2426,7 +2440,7 @@ document.addEventListener('submit', async e => {
   if(kind==='stu'){ const pr = Math.max(0, Math.min(60, parseInt(fd.get('prior_kurs'))||0)); const chg = pr !== (+db.get('students',id)?.prior_kurs||0);
     await db.upd('students',id,{name:fd.get('name').trim(),phone:fd.get('phone').replace(/\s/g,''),payer_names:fd.get('payer_names'),branch_id:fd.get('branch_id'),notes:fd.get('notes'),prior_kurs:pr});
     if(chg) await renumberKurs(id); open(sheetStudent(id)); toast(chg ? `Kaydedildi. Kurlar ${pr+1}. kurdan başlıyor.` : 'Kaydedildi'); }
-  if(kind==='movekur'){ const k = db.get('kurs',id); const to = fd.get('class_id'); if(to!==k.class_id && classLoad(to, k.start_date>today()?k.start_date:today())>=maxCap()){ toast(`Bu sınıfta ${maxCap()} kişi var, daha fazla alınamaz`); return; } const targets = fd.get('later') ? D.kurs.filter(x=>x.registration_id===k.registration_id && x.idx>=k.idx) : [k]; for(const x of targets) await db.upd('kurs',x.id,{class_id:to}); open(sheetStudent(k.student_id)); toast('Sınıf değişti'); }
+  if(kind==='movekur'){ const k = db.get('kurs',id); const to = fd.get('class_id'); if(to!==k.class_id && periodLoad(to, k.start_date>today()?k.start_date:today()).n>=maxCap()){ toast(`Bu sınıfta ${maxCap()} kişi var, daha fazla alınamaz`); return; } const targets = fd.get('later') ? D.kurs.filter(x=>x.registration_id===k.registration_id && x.idx>=k.idx) : [k]; for(const x of targets) await db.upd('kurs',x.id,{class_id:to}); open(sheetStudent(k.student_id)); toast('Sınıf değişti'); }
   if(kind==='pay'){
     const d = ui.draft.pay; for(const [k,v] of fd) d[k]=v;
     const amt = +d.amount; const isRefund = d.editId && +db.get('payments',d.editId)?.amount < 0;
