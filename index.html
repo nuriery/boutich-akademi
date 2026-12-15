@@ -207,6 +207,8 @@ const GIDER = ['Kira','Elektrik / su / doğalgaz','Malzeme / kumaş','Makine bak
 const PAYTYPE = {per_student:'Kur tamamlayan öğrenci başı', monthly:'Aylık sabit', weekly:'Haftalık sabit', daily:'Günlük sabit'};
 const COUNTED = ['var','telafi','ek'];
 const cnt = a => COUNTED.includes(a.status) && !a.planned;      // planlanmış telafi/ek ders henüz sayılmaz
+// kur ilerlemesi: gelen ders + habersiz gelmedi (ders yanar). Telafiye kalan, planlı ve yeniden telafi verilen sayılmaz. (15 Ara, Nurettin)
+const used = a => cnt(a) || (a.status==='yok' && !a.planned && !isMoved(a) && !a.link_id);
 const isMoved = a => a.kind==='telafiye' || (a.status==='izinli' && !a.kind);   // haber verdi = telafi                          // telafiye kaldı: yok sayılmaz
 const TABLES = ['settings','branches','users','classes','leads','students','registrations','kurs','attendance','payments','bank_txs','payouts','tasks','expenses','class_cancels'];
 
@@ -400,8 +402,8 @@ function derive(){
   for(const r of D.registrations) X.regPaid[r.id] = sum(X.payByReg[r.id]||[], p=>Number(p.amount));
   for(const k of D.kurs){
     const reg = db.get('registrations',k.registration_id);
-    const att = (X.attByKur[k.id]||[]).filter(cnt);
-    const lessons = att.length;
+    const att = (X.attByKur[k.id]||[]).filter(used);
+    const lessons = Math.min(att.length, DERS_PER_KUR);
     const need = reg ? Math.round(reg.price * k.idx / reg.kur_count) : 0;
     let acc = 0, paidDate = null;
     for(const p of (X.payByReg[k.registration_id]||[])){ acc += Number(p.amount); if(acc >= need - 0.5){ paidDate = p.date; break; } }
@@ -449,7 +451,7 @@ function occIds(cid, weekStart){
     if(k.status==='birakti'){ const lr = db.get('registrations',k.registration_id)?.left_at; if(!lr || lr < weekStart) continue; }
     const ki = X.kur[k.id]; if(!ki) continue;
     if(k.start_date > we) continue;
-    const finished = ki.lessons>=DERS_PER_KUR ? (X.attByKur[k.id]||[]).filter(cnt)[DERS_PER_KUR-1].date : null;
+    const finished = ki.lessons>=DERS_PER_KUR ? (X.attByKur[k.id]||[]).filter(used)[DERS_PER_KUR-1].date : null;
     if(finished && finished < weekStart) continue;
     if(!finished && kurEnd(k) < weekStart) continue;
     const prev = ids.get(k.student_id); if(prev && prev.k && prev.k.seq > k.seq) continue;  // aynı öğrenci: o haftaki en ileri kur
@@ -471,7 +473,7 @@ function kurEnd(k){ const ki = X.kur[k.id]; if(!ki) return k.start_date; const p
 // son derste eğitmene sorulan "devam edecek mi?" cevabı (attendance.cont, kurun son sayılan dersinde)
 const hasNextKur = k => X.kursOf(k.student_id).some(o=>o.seq>k.seq && o.status!=='iptal');
 function contOf(k){ if(!k) return null; for(const a of (X.attByKur[k.id]||[])) if(a.cont) return a.cont; return null; }
-const lastCounted = k => { const l = (X.attByKur[k.id]||[]).filter(cnt); return l.length>=DERS_PER_KUR ? l[DERS_PER_KUR-1] : null; };
+const lastCounted = k => { const l = (X.attByKur[k.id]||[]).filter(used); return l.length>=DERS_PER_KUR ? l[DERS_PER_KUR-1] : null; };
 function lastWeekTag(k, W){ if(!k) return ''; const end = kurEnd(k); if(end < W || end > addDays(W,6)) return '';
   if(hasNextKur(k)) return ''; const c = contOf(k);
   return c==='evet' ? pill('Devam edecek','ok') : c==='baska' ? pill('Başka sınıfa geçecek','acc') : c==='hayir' ? pill('Devam etmeyecek','warn') : pill('Son haftası, devamı belli değil','warn'); }
@@ -496,7 +498,7 @@ async function contTask(k, v){
 }
 function contBox(k, a, c, date){
   // kurun son (4.) dersi işaretlendiyse ve sonraki kuru yoksa sor
-  if(!a || !cnt(a) || k.status!=='aktif' || (hasNextKur(k) && !D.registrations.some(r=>r.cont_from===k.id && r.status==='aktif'))) return '';
+  if(!a || !used(a) || k.status!=='aktif' || (hasNextKur(k) && !D.registrations.some(r=>r.cont_from===k.id && r.status==='aktif'))) return '';
   const lc = lastCounted(k); if(!lc || lc.id!==a.id) return '';
   const v = a.cont; const can = canEditAtt(k, c, date);
   if(!can) return `<div class="small" style="flex:1 1 100%">Devam: <b>${v==='evet'?'edecek':v==='hayir'?'etmeyecek':'sorulmadı'}</b></div>`;
@@ -1363,7 +1365,7 @@ async function mark(kurId, classId, v){
     if(!g) return;
     const want = v==='gvar' ? (g.kind==='ek'?'ek':'telafi') : 'yok';
     if(!g.planned && g.status===want) return;
-    if(v==='gvar' && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi zaten tamamlandı. Bu dersi iptal edin.'); return; }
+    if(v==='gvar' && !used(g) && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi zaten tamamlandı. Bu dersi iptal edin.'); return; }
     if(v==='gvar' && g.link_id){ const re = db.get('attendance', g.link_id); if(re && !re.planned){ toast('Tekrar telafi dersi işaretlenmiş, önce onu düzeltin'); return; } if(re) await db.del('attendance', re.id); await db.upd('attendance', g.id, {status:want, planned:false, link_id:null, by:ME.id}); return; }
     await db.upd('attendance',g.id,{status:want,planned:false,by:ME.id});
     return;
@@ -1374,7 +1376,7 @@ async function mark(kurId, classId, v){
   if(COUNTED.includes(v)){ // aynı kurun NORMAL dersi aynı gün iki sınıfta sayılmasın (telafi ve hızlandırılmış aynı güne denk gelebilir)
     const dup = D.attendance.find(x=>x.kur_id===kurId && x.date===date && x.class_id!==classId && !x.planned && !x.kind && COUNTED.includes(x.status));
     if(dup){ toast(`Bu öğrenciye ${fdate(date)} için ${clsLabel(db.get('classes',dup.class_id))} sınıfında normal ders yoklaması girilmiş. Bu ek bir dersse Telafi ya da Hızlandırılmış olarak girin.`); return; } }
-  if(COUNTED.includes(v) && (!ex || !COUNTED.includes(ex.status)) && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi tamamlandı'); return; }
+  if((COUNTED.includes(v) || v==='yok') && !(ex && used(ex)) && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi tamamlandı'); return; }
   if(ex){ await db.upd('attendance',ex.id,{status:v,by:ME.id}); }
   else await db.ins('attendance',{kur_id:kurId,student_id:k.student_id,class_id:classId,date,status:v,by:ME.id});
 }
@@ -1558,7 +1560,7 @@ async function addBankTxs(list){
 const nextMonth = (m,n=1) => { const [y,mm] = m.split('-').map(Number); const d = new Date(y, mm-1+n, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; };
 function kurIns(ki){
   // kuru kim bitirdi: 4. dersin yoklamasını giren eğitmen; yoksa o dersin sınıfının eğitmeni
-  const att = (X.attByKur[ki.k.id]||[]).filter(cnt); const last = att[DERS_PER_KUR-1] || att[att.length-1];
+  const att = (X.attByKur[ki.k.id]||[]).filter(used); const last = att[DERS_PER_KUR-1] || att[att.length-1];
   const by = last && db.get('users', last.by); if(by && by.role==='instructor') return by.id;
   return db.get('classes', (last||{}).class_id || ki.k.class_id)?.instructor_id;
 }
