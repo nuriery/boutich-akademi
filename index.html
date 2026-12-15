@@ -1344,6 +1344,12 @@ async function mark(kurId, classId, v){
       if(!isBoss()){ toast(`Bu yoklamayı ${usName(c.instructor_id)} girdi, değiştirilemez`); return; }
       if(!confirm(`Bu yoklamayı eğitmen (${usName(c.instructor_id)}) girdi. Yine de değiştirilsin mi?`)) return;
     } }
+  { // seçili olana tekrar basınca yoklama kaldırılır (yanlış işaretleme)
+    const ex1 = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date && !a.kind);
+    if(ex1 && !ex1.planned && !ex1.link_id && ex1.status===v && (v==='var'||v==='yok')){
+      if(D.attendance.some(x=>x.link_id===ex1.id)){ toast('Bu derse bağlı telafi var, önce onu geri alın'); return; }
+      if(!confirm(`${fdate(date)} yoklaması kaldırılsın mı? (Ders "girilmedi" olarak kalır.)`)) return;
+      await db.del('attendance', ex1.id); toast('Yoklama kaldırıldı'); return; } }
   if(v==='gvar' || v==='gyok'){
     const g = D.attendance.find(a=>a.student_id===k.student_id && a.class_id===classId && a.date===date && a.kind);
     if(!g) return;
