@@ -176,9 +176,32 @@ textarea{min-height:76px;resize:vertical}
 .lg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 .slot{font-family:var(--f-display);font-weight:700;font-size:1.05rem;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+#print-area{display:none;color:#000;background:#fff;font:9px/1.25 Arial,Helvetica,sans-serif}
+#print-area.measure{display:block;position:absolute;left:-10000px;top:0;width:283mm}
+#print-area .pp h1{font-size:14px;margin:0 0 4px;color:#000}
+#print-area .pp .sub{font-size:9px;margin:0 0 6px;color:#333}
+#print-area .pp table{width:100%;border-collapse:collapse;table-layout:fixed}
+#print-area .pp th,#print-area .pp td{border:1px solid #888;vertical-align:top;padding:3px}
+#print-area .pp th{background:#eee;font-size:10px}
+#print-area .pp th.s{width:40px}
+#print-area .pp .h{font-weight:bold;font-size:9px;margin-bottom:2px;display:flex;justify-content:space-between}
+#print-area .pp .h.full{color:#b00}
+#print-area .pp .pl{font-size:8.5px;line-height:1.2;margin:0 0 3px;word-break:break-word}
+#print-area .pp .pl i{font-style:normal;color:#444;font-size:7.5px}
+#print-area .pp .fut,#print-area .pp .fut i{color:#1a5ea8}
+#print-area .pp .end,#print-area .pp .end i{color:#a85a00}
+#print-area .pp .none{color:#aaa;text-align:center}
+@media print{
+  body > *:not(#print-area){display:none !important}
+  html,body{height:auto !important;min-height:0 !important;margin:0 !important;padding:0 !important;overflow:visible !important;background:#fff !important}
+  #print-area{display:block}
+  #print-area .pp{break-inside:avoid;page-break-inside:avoid}
+  @page{size:A4 landscape;margin:7mm}
+}
 </style>
 
 <div id="app"></div>
+<div id="print-area"></div>
 
 <script>
 /* ================= Boutich Akademi ================= */
@@ -1426,12 +1449,44 @@ function weekGrid(){
   return `<section class="card stack">
     <div class="row between"><h2>Haftalık doluluk</h2><div class="chips">${D.branches.map(b=>`<button class="chip ${b.id===br?'on':''}" data-act="gridbr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div></div>
     <div class="daynav"><button class="btn sm" data-act="gridw" data-n="-7" aria-label="Önceki hafta">‹</button><div class="grow">${fdate(W)} – ${fdate(addDays(W,6))}${W===monday(today())?' · bu hafta':''}</div><button class="btn sm" data-act="gridw" data-n="7" aria-label="Sonraki hafta">›</button></div>
-    <div class="row small" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px;align-items:center">Haftaya git <input type="date" id="grid-jump" data-change="gridjump" value="${W}" style="width:auto"></label>${W!==monday(today())?`<button class="btn sm ghost" data-act="gridw" data-n="0">Bu haftaya dön</button>`:''}</div>
+    <div class="row small" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px;align-items:center">Haftaya git <input type="date" id="grid-jump" data-change="gridjump" value="${W}" style="width:auto"></label>${W!==monday(today())?`<button class="btn sm ghost" data-act="gridw" data-n="0">Bu haftaya dön</button>`:''}<button class="btn sm" data-act="printplan">PDF / Yazdır (4 haftalık plan)</button></div>
     <div class="scroll"><table class="grid-t"><thead><tr><th></th>${['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'].map(g=>`<th>${g}</th>`).join('')}</tr></thead>
     <tbody>${SLOTS.map(t=>`<tr><th class="slot">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="row small muted" style="gap:12px"><span><i class="lg free"></i>boş</span><span><i class="lg some"></i>yer var</span><span><i class="lg warn"></i>kontenjan dolu, uyarıyla alınır</span><span><i class="lg full"></i>tamamen dolu</span></div>
     <div class="small muted">Kutuda "2 - 4/5" şöyle okunur: bu hafta 2 öğrenci var, 4 haftalık dönemde en kalabalık hafta 4 kişi, kontenjan 5. Renk dönem sayısına göre. Bir kutuya dokunun, o sınıfın o haftaki öğrenci listesi açılır. Oradan öğrenci ekleyebilirsiniz. İleri haftalara geçip erken rezervasyon alabilirsiniz. İleri haftalarda devam eden ve ileri tarihli kayıtlı öğrenciler sayılır; kuru biten ve yeni kur almamış öğrenci yer tutmaz.</div>
   </section>`;
+}
+function kurWeekNo(k, W){
+  // öğrencinin W haftasında kurunun kaçıncı haftasında olduğu: W'den önce kullanılan ders + 1
+  const usedBefore = (X.attByKur[k.id]||[]).filter(a=>used(a) && a.date < W).length;
+  return Math.min(DERS_PER_KUR, usedBefore + 1);
+}
+function printPlan(){
+  const W = ui.gridWeek || monday(today()); const endW = addDays(W, 7*PERIOD_W-1);
+  const brId = ui.gridBranch || D.branches[0]?.id;
+  const pages = D.branches.filter(b=>b.id===brId).map(b=>{ const C = D.classes.filter(c=>c.branch_id===b.id && c.active);
+    if(!C.length) return '';
+    const cell = (w,t) => { const c = C.find(c=>c.weekday===w && c.time===t); if(!c) return '<td class="none">·</td>';
+      const n = occ(c.id, W), pk = periodLoad(c.id, W).n;
+      const L = periodMembers(c.id, W).sort((a,b)=>a.first.localeCompare(b.first) || stName(a.sid).localeCompare(stName(b.sid),'tr'));
+      const line = e => { const nm = esc(stName(e.sid)); const L = (cls, d) => `<div class="pl ${cls}">${nm}<br><i>${d}</i></div>`;
+        if(e.cont) return L('', 'devam edecek');
+        if(e.first > W) return L('fut', 'başlar ' + fdate(e.k && e.k.class_id===c.id ? (()=>{ let x = e.k.start_date; while(wday(x)!==c.weekday) x = addDays(x,1); return x; })() : addDays(e.first, c.weekday-1)));
+        if(e.guest) return L('', 'telafi / hızlandırılmış');
+        const wn = e.k ? kurWeekNo(e.k, W) : ''; const ends = e.k && kurEnd(e.k) < endW;
+        return L(ends?'end':'', `${e.k?e.k.seq+'. kur, ':''}${wn?wn+'. hafta':''}${ends?' · bitiş '+fdate(kurEnd(e.k)):''}`); };
+      return `<td><div class="h${pk>=c.capacity?' full':''}"><span>${n} - ${pk}/${c.capacity}</span><span>${esc((usName(c.instructor_id)||'').split(' ')[0])}</span></div>${L.map(line).join('')||'<div class="none">boş</div>'}</td>`; };
+    return `<div class="pp"><h1>Boutich Akademi · ${esc(b.name)} · Aylık sınıf planı</h1>
+      <div class="sub">${fdate(W)} – ${fdate(endW)} (4 hafta) · Hücre başı: bu hafta - dönem / kontenjan, eğitmen · "2. hf" = o hafta kurunun 2. haftasında · mavi = ileri tarihte başlayacak · turuncu = dönem içinde bitiyor · Yazdırma: ${fdate(today())}</div>
+      <table><thead><tr><th class="s"></th>${GUN.slice(1).map(g=>`<th>${g}</th>`).join('')}</tr></thead>
+      <tbody>${SLOTS.map(t=>`<tr><th class="s">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>`; }).join('');
+  const el = document.getElementById('print-area'); el.innerHTML = pages;
+  // tek sayfaya sığdır: A4 yatay kullanılabilir yükseklik ~196mm
+  el.classList.add('measure'); const pp = el.querySelector('.pp');
+  if(pp){ pp.style.zoom = ''; const mm = 3.7795; const maxH = 188*mm; const h = pp.getBoundingClientRect().height; if(h > maxH) pp.style.zoom = String(Math.floor(maxH/h*100)/100); }
+  el.classList.remove('measure');
+  const old = document.title; document.title = `Boutich sinif plani ${W}`;
+  setTimeout(()=>{ window.print(); document.title = old; }, 50);
 }
 function vSiniflar(){
   return `
@@ -2295,6 +2350,7 @@ document.addEventListener('click', async e => {
     case 'gridbr': ui.gridBranch = id; render(); break;
     case 'gridw': ui.gridWeek = +el.dataset.n===0 ? monday(today()) : addDays(ui.gridWeek || monday(today()), +el.dataset.n); render(); break;
     case 'griddetail': ui.draft = {}; ui.cwTab = 'hafta'; open(sheetClassWeek(id, el.dataset.d)); break;
+    case 'printplan': printPlan(); break;
     case 'cwtab': ui.cwTab = el.dataset.k; render(); break;
     case 'gridpick': ui.draft = {}; open(sheetRegister({classId:id, date:el.dataset.d})); break;
     case 'editclass': open(sheetClass(id)); break;
