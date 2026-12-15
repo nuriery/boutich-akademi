@@ -14,5 +14,6 @@ self.addEventListener('fetch', e => {
     return;
   }
   if(e.request.method!=='GET' || u.origin!==location.origin) return;   // veritabanı istekleri her zaman ağdan
-  e.respondWith(fetch(e.request).then(r=>{ const c=r.clone(); caches.open(CACHE).then(x=>x.put(e.request,c)); return r; }).catch(()=>caches.match(e.request).then(r=>r||caches.match('./index.html'))));
+  e.respondWith(fetch(e.request, {cache:'no-cache'}).then(r=>{   // GitHub 10 dk önbelleğini atla: her açılışta en yeni sürüm
+ const c=r.clone(); caches.open(CACHE).then(x=>x.put(e.request,c)); return r; }).catch(()=>caches.match(e.request).then(r=>r||caches.match('./index.html'))));
 });
