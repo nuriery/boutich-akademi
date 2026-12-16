@@ -2599,12 +2599,40 @@ document.addEventListener('visibilitychange', async ()=>{ if(!DEMO && document.v
 window.addEventListener('hashchange', ()=>{ if(location.hash!=='#gecmis') ui.log = null; ui.sheet = null; render(); window.scrollTo(0,0); });
 
 /* ---------- açılış ---------- */
+
+function regTime(r){
+  // kaydın alındığı an: created_at sadece gün; aynı gün güncellendiyse updated_at saati, yoksa günün ortası
+  const day = String(r.created_at||'').slice(0,10); if(!day) return 0;
+  if(r.updated_at){ const u = new Date(r.updated_at); const ud = new Date(u.getTime()+3*3600e3).toISOString().slice(0,10); if(ud===day) return u.getTime(); }
+  return new Date(`${day}T12:00:00+03:00`).getTime();
+}
+async function depositReminders(){
+  // kaporası yok, ilk dersi 24 saat içinde olan yeni öğrenci: ofis arayıp katılımı teyit etsin
+  if(!isAdmin() || depositReminders.busy) return; depositReminders.busy = true;
+  try{ const now = Date.now(); let made = 0;
+    for(const k of D.kurs){
+      if(k.seq!==1 || k.status!=='aktif') continue;
+      const r = db.get('registrations', k.registration_id); if(!r || r.status!=='aktif') continue;
+      if(D.kurs.some(x=>x.student_id===k.student_id && x.id!==k.id && x.start_date<k.start_date && x.status!=='iptal')) continue;
+      if(D.attendance.some(a=>a.student_id===k.student_id && !a.planned)) continue;
+      if(D.payments.some(p=>p.student_id===k.student_id && +p.amount>0)) continue;
+      const c = db.get('classes', k.class_id); if(!c || !c.time) continue;
+      let d = k.start_date; for(let i=0; i<60 && (wday(d)!==c.weekday || cancelOf(c.id, d)); i++) d = addDays(d,1);
+      const t = new Date(`${d}T${c.time}:00+03:00`).getTime(); if(!(t>now && t-now<=24*3600e3)) continue;
+      if(t - regTime(r) < 36*3600e3) continue;   // ilk dersten 36 saatten az önce alınan kayıt: hatırlatma yok
+      const name = stName(k.student_id); const title = `${name} ilk dersi ${fdate(d)} ${c.time}, kapora yok: arayıp teyit edin`;
+      if(D.tasks.some(x=>x.title===title)) continue;
+      await db.ins('tasks', {kind:'talep', title, body:`${clsLabel(c)} sınıfı. Kapora/ödeme girilmemiş. Arayıp derse geleceğini teyit edin. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+      made++; }
+    if(made){ X = derive(); render(); }
+  }catch(e){ console.warn(e); } finally{ depositReminders.busy = false; }
+}
 async function boot(){
   if(DEMO){
     const ok = await local.load(); if(!ok || !D.users.length || !D.settings?.length || !D.tasks || !D.expenses) seed();
     let mid = null; try{ mid = localStorage.getItem(LS_KEY+'-me'); }catch(_){}
     ME = db.get('users', mid) || D.users[0];
-    render(); const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); } return;
+    render(); depositReminders(); const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); } return;
   }
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
   const { data:{ session } } = await sb.auth.getSession();
@@ -2613,7 +2641,7 @@ async function boot(){
   ME = D.users.find(u=>u.auth_id===session.user.id);
   if(ME?.role==='student'){ $('#app').innerHTML = `<main><div class="card">Öğrenci uygulaması yakında.</div></main>`; return; }
   if(!ME){ $('#app').innerHTML = `<main><div class="card">Bu hesap henüz ekibe eklenmemiş. Nurettin Bey'e haber verin.</div></main>`; return; }
-  render(); presInit();
+  render(); presInit(); depositReminders(); setInterval(depositReminders, 30*60e3);
   const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); }
 }
 function loginView(mode){
