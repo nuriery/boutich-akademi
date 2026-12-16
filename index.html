@@ -1402,6 +1402,17 @@ async function mark(kurId, classId, v){
   if((COUNTED.includes(v) || v==='yok') && !(ex && used(ex)) && (X.kur[k.id]?.lessons||0) >= DERS_PER_KUR){ toast('Bu kurun 4 dersi tamamlandı'); return; }
   if(ex){ await db.upd('attendance',ex.id,{status:v,by:ME.id}); }
   else await db.ins('attendance',{kur_id:kurId,student_id:k.student_id,class_id:classId,date,status:v,by:ME.id});
+  if(v==='yok') try{ await firstMissTask(k, classId, date); }catch(e){ console.warn(e); }
+}
+async function firstMissTask(k, classId, date){
+  // kaydın ilk dersine habersiz gelmedi: ofis arasın
+  if(k.idx!==1) return;
+  if(D.attendance.some(a=>a.kur_id===k.id && a.date<date && !a.planned && (COUNTED.includes(a.status) || a.status==='yok' || isMoved(a)))) return;
+  const name = stName(k.student_id); const c = db.get('classes', classId);
+  const title = `${name} ilk derse gelmedi, arayın`;
+  if(D.tasks.some(t=>t.title===title && t.status==='acik')) return;
+  await db.ins('tasks', {kind:'talep', title, body:`${fdate(date)} · ${clsLabel(c)} sınıfındaki ilk dersine gelmedi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+  toast('Ofise "arayın" görevi gitti');
 }
 
 /* ---------- SINIFLAR ---------- */
