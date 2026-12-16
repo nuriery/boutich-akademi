@@ -476,11 +476,6 @@ function roster(classId, date){
     if(k.start_date > addDays(date,6)) continue;
     rows.push({k, att:null, guest:false}); seen.add(s);
   }
-  // bırakan öğrenci: bıraktığı güne kadarki derslerde listede durur (yoklaması girilebilsin)
-  for(const k of D.kurs){ if(k.status!=='birakti' || k.class_id!==classId || seen.has(k.student_id)) continue;
-    const lr = db.get('registrations',k.registration_id)?.left_at; if(!lr || lr < date || k.start_date > date || date > kurPlanEnd(k)) continue;
-    if((X.kur[k.id]?.lessons||0) >= DERS_PER_KUR) continue;
-    rows.push({k, att:null, guest:false}); seen.add(k.student_id); }
   return rows.sort((a,b)=> (a.guest-b.guest) || stName(a.k.student_id).localeCompare(stName(b.k.student_id),'tr'));
 }
 const stName = id => db.get('students',id)?.name || '?';
@@ -1268,7 +1263,7 @@ function vDersler(){
 }
 function pendingMakeups(){
   const T = today();
-  const P = D.attendance.filter(a=>isMoved(a) && !a.link_id && a.date >= addDays(T,-35)).filter(a=>{ const c = db.get('classes',a.class_id); return c && (isAdmin() || c.instructor_id===ME.id); }).filter(a=>{ const ki = X.kur[a.kur_id]; return ki && ki.lessons < DERS_PER_KUR; }).sort(by('date'));
+  const P = D.attendance.filter(a=>isMoved(a) && !a.link_id && a.date >= addDays(T,-35)).filter(a=>{ const c = db.get('classes',a.class_id); return c && (isAdmin() || c.instructor_id===ME.id); }).filter(a=>{ const ki = X.kur[a.kur_id]; return ki && ki.lessons < DERS_PER_KUR && ki.k.status==='aktif' && ki.reg?.status!=='birakti'; }).sort(by('date'));
   if(!P.length) return '';
   return `<section class="card" style="border-color:var(--warn)"><h2>Telafi günü bekleyenler <span class="pill warn">${P.length}</span></h2><div class="list">${P.map(a=>{ const c = db.get('classes',a.class_id); return `<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><div class="title">${esc(stName(a.student_id))}</div><div class="small muted">Kaçırdığı ders: ${esc(clsLabel(c))} · ${fdate(a.date)}${isAdmin()?' · '+esc(usName(c.instructor_id)):''}</div></div><button class="btn sm pri" data-act="plan" data-k="${a.kur_id}" data-c="${a.class_id}" data-d="${a.date}" data-v="telafi" data-from="${a.id}">Telafi günü seç</button></div>`; }).join('')}</div></section>`;
 }
@@ -2567,6 +2562,9 @@ document.addEventListener('submit', async e => {
       const ph = (d.phone||'').replace(/\D/g,'').slice(-10); const sameP = ph.length>=10 ? D.students.filter(x=>(x.phone||'').replace(/\D/g,'').slice(-10)===ph) : []; const dup = sameP.find(x=>norm(x.name)===norm(d.name||'')) || sameP[0];
       if(dup){ if(norm(dup.name)===norm(d.name||'')){ if(!confirm(`${dup.name} bu telefonla zaten kayıtlı. Yeni kayıt onun üzerine eklensin mi?\n(İptal derseniz hiçbir şey kaydedilmez.)`)) return; d.studentId = dup.id; }
         else if(!confirm(`Bu telefon ${dup.name} adına da kayıtlı. ${d.name} farklı bir kişi mi (örn. aynı aileden)?\nTamam: ayrı öğrenci olarak kaydet. İptal: vazgeç.`)) return; } }
+    if(!d.studentId){ // aynı isimde (farklı telefonlu) öğrenci: uyar (16 Ara, Nurettin)
+      const sameN = D.students.filter(x=>norm(x.name)===norm(d.name||''));
+      if(sameN.length && !confirm(`Aynı isimde öğrenci zaten var: ${sameN.map(x=>x.name+' (tel. '+(x.phone||'yok')+')').join(', ')}.\nAynı kişiyse İptal'e basın ve telefonu kontrol edin.\nFarklı kişiyse Tamam: ayrı öğrenci olarak kaydet.`)) return; }
     if(d.studentId){ st = db.get('students',d.studentId); }
     else st = await db.ins('students',{created_at:today(),prior_kurs:Math.max(0,parseInt(d.prior_kurs)||0),name:d.name.trim(),phone:(d.phone||'').replace(/\s/g,''),payer_names:'',branch_id:d.branch_id,notes:d.notes||'',lead_id:d.leadId,user_id:null});
     const P = PKG[d.package]; const price = d.price ?? P.fiyat;
@@ -2644,6 +2642,10 @@ document.addEventListener('submit', async e => {
     // bırakıldıktan sonraya planlanmış telafi/hızlandırılmış dersler silinir
     for(const a of D.attendance.filter(a=>a.student_id===r.student_id && a.planned && a.date > left && ks.some(k=>k.id===a.kur_id))) await db.del('attendance', a.id);
     await db.upd('registrations',id,{status:'birakti', left_at:left, orig_price: r.orig_price ?? r.price, price, left_note:note});
+    // bırakan öğrenci her listeden çıkar: başka kayıttaki henüz başlamamış kurlar iptal, açık görevleri kapanır
+    for(const r2 of D.registrations.filter(x=>x.student_id===r.student_id && x.id!==id && x.status==='aktif')){ const k2 = regKurs(r2.id);
+      if(k2.length && k2.every(k=>k.start_date > left && !(X.attByKur[k.id]||[]).some(a=>!a.planned))){ for(const k of k2) await db.upd('kurs',k.id,{status:'iptal'}); await db.upd('registrations',r2.id,{status:'iptal'}); } }
+    { const nm = norm(stName(r.student_id)); for(const t of D.tasks.filter(t=>t.status==='acik' && norm(t.title||'').startsWith(nm+' '))) await db.upd('tasks',t.id,{status:'tamam',done_at:today(),done_by:ME.id}); }
     if(refund>0){ const elden = fd.get('refund_method')==='elden';
       await db.ins('payments',{student_id:r.student_id,registration_id:id,amount:-refund,date:today(),method:fd.get('refund_method'),holder_id:elden?ME.id:null,handed:elden?'onaylandi':null,note:'İade'+(note?' · '+note:''),by:ME.id}); }
     await renumberKurs(r.student_id); ui.draft = {}; open(sheetStudent(r.student_id)); toast('Öğrenci bıraktı olarak işlendi'+(refund?`, ${tl(refund)} iade girildi`:''));
