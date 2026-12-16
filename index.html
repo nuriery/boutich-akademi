@@ -1406,8 +1406,9 @@ async function mark(kurId, classId, v){
 }
 async function firstMissTask(k, classId, date){
   // kaydın ilk dersine habersiz gelmedi: ofis arasın
-  if(k.idx!==1) return;
-  if(D.attendance.some(a=>a.kur_id===k.id && a.date<date && !a.planned && (COUNTED.includes(a.status) || a.status==='yok' || isMoved(a)))) return;
+  // sadece yeni kayıt: öğrencinin ilk kuru ve ondan önce hiç dersi yok
+  if(k.seq!==1 || D.kurs.some(x=>x.student_id===k.student_id && x.id!==k.id && x.start_date<k.start_date && x.status!=='iptal')) return;
+  if(D.attendance.some(a=>a.student_id===k.student_id && a.date<date && !a.planned && (COUNTED.includes(a.status) || a.status==='yok' || isMoved(a)))) return;
   const name = stName(k.student_id); const c = db.get('classes', classId);
   const title = `${name} ilk derse gelmedi, arayın`;
   if(D.tasks.some(t=>t.title===title && t.status==='acik')) return;
