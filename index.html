@@ -685,7 +685,7 @@ function whoBox(){
   if(DEMO){
     return `<label class="small muted" for="who">Giriş:</label><select id="who" data-change="who">${D.users.filter(u=>u.role!=='student').map(u=>`<option value="${u.id}" ${u.id===ME?.id?'selected':''}>${esc(u.name)} · ${ROLE[u.role]==='Kayıt takip sorumlusu'?'kayıt takip':ROLE[u.role].toLowerCase()}</option>`).join('')}</select>`;
   }
-  return `<button class="btn sm ghost" data-act="password" title="Şifremi değiştir">${esc(ME?.name||'')}</button><button class="btn sm ghost" data-act="logout">Çıkış</button>`;
+  return `${pushBtn()}<button class="btn sm ghost" data-act="password" title="Şifremi değiştir">${esc(ME?.name||'')}</button><button class="btn sm ghost" data-act="logout">Çıkış</button>`;
 }
 function vMenu(){
   return `<h1>Diğer</h1><div class="card"><div class="list">${myRoutes().filter(r=>!TAB_ADMIN.includes(r[0])).map(([k,t,i])=>`<a class="item" href="#${k}" style="color:inherit;text-decoration:none">${ic(i)}<span class="grow title">${t}</span>${badges()[k]?`<span class="pill thr">${badges()[k]}</span>`:''}</a>`).join('')}</div></div>`;
@@ -2289,6 +2289,9 @@ document.addEventListener('click', async e => {
     case 'logall': ui.log = null; render(); break;
     case 'stulog': ui.log = {who:'',tbl:'',from:addDays(today(),-365),to:today(),rows:[],more:false,sid:id}; ui.sheet = null; location.hash = '#gecmis'; loadLog(); break;
     case 'reset': seed(); ME = D.users[0]; ui.sheet=null; render(); toast('Örnek veri yüklendi'); break;
+    case 'pushon': pushEnable(); break;
+    case 'pushoff': await pushDisable(); close(); break;
+    case 'pushhelp': open(sheetPushHelp()); break;
     case 'logout': await sb.auth.signOut(); location.reload(); break;
     case 'password': open(sheetPassword()); break;
     case 'gencode': { const u = db.get('users',id); if(!u.email){ toast('Önce kişinin e-postasını girin'); break; }
@@ -2627,12 +2630,62 @@ async function depositReminders(){
     if(made){ X = derive(); render(); }
   }catch(e){ console.warn(e); } finally{ depositReminders.busy = false; }
 }
+
+/* ---------- TELEFON BİLDİRİMLERİ ---------- */
+const PUSH_URL = () => CFG.supabaseUrl + '/functions/v1/push';
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function pushInit(){
+  if(!pushOk()){ ui.push = 'yok'; render(); return; }
+  try{ const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+    ui.push = sub && Notification.permission==='granted' ? 'acik' : Notification.permission==='denied' ? 'red' : 'kapali';
+    if(ui.push==='acik') await pushSave(sub); }catch(e){ console.warn(e); ui.push = 'kapali'; }
+  render();
+}
+async function pushSave(sub){
+  const k = sub.toJSON().keys || {};
+  const {data} = await sb.from('push_subs').select('id').eq('endpoint', sub.endpoint);
+  if(data && data.length) return;
+  const {error} = await sb.from('push_subs').insert({user_id:ME.id, endpoint:sub.endpoint, p256dh:k.p256dh, auth:k.auth, ua:navigator.userAgent.slice(0,200)});
+  if(error && error.code!=='23505') throw error;
+}
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from([...r].map(c=>c.charCodeAt(0))); };
+async function pushEnable(){
+  if(!pushOk()){ open(sheetPushHelp()); return; }
+  const perm = await Notification.requestPermission();   // iOS: dokunmanın içinde hemen sorulmalı
+  if(perm!=='granted'){ ui.push = perm==='denied' ? 'red' : 'kapali'; render(); open(sheetPushHelp()); return; }
+  try{ const r = await fetch(PUSH_URL(), {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}); const {pub} = await r.json();
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64u(pub)});
+    await pushSave(sub); ui.push = 'acik'; render(); toast('Bildirimler açıldı. Yeni görevler telefonunuza gelecek.');
+  }catch(e){ console.warn(e); toast('Bildirim açılamadı: '+(e.message||e)); }
+}
+async function pushDisable(){
+  try{ const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+    if(sub){ await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); } }catch(e){ console.warn(e); }
+  ui.push = 'kapali'; render(); toast('Bu telefonda bildirimler kapandı');
+}
+function pushBtn(){
+  if(DEMO || !ui.push || ui.push==='acik') return '';
+  return `<button class="btn sm" data-act="pushon" title="Yeni görevler telefonunuza bildirim olarak gelsin">🔔 Bildirimleri aç</button>`;
+}
+function sheetPushHelp(){
+  return () => `<div class="sheet-h"><h2>Telefon bildirimleri</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <div class="stack small">
+  ${ui.push==='acik' ? `<div class="hint">Bu telefonda bildirimler açık. Yeni görevler buraya bildirim olarak geliyor.</div><div class="row"><button class="btn" data-act="pushoff">Bu telefonda kapat</button></div>`
+  : isIOS() && !isStandalone() ? `<div class="hint">iPhone'da bildirim için uygulamayı ana ekrana eklemiş olmanız ve oradan açmanız gerekir: Safari > Paylaş > Ana Ekrana Ekle. Sonra ana ekrandaki Boutich Akademi simgesinden açıp "Bildirimleri aç"a basın. (iOS 16.4 ve sonrası.)</div>`
+  : !pushOk() ? `<div class="hint">Bu telefon ya da tarayıcı bildirimleri desteklemiyor. iPhone'da iOS 16.4 veya sonrası ve ana ekrana eklenmiş uygulama gerekir.</div>`
+  : ui.push==='red' ? `<div class="hint">Bildirim izni kapalı. Telefonun Ayarlar > Bildirimler > Boutich Akademi bölümünden izin verip uygulamayı yeniden açın.</div>`
+  : `<div class="hint">İzin penceresinde "İzin ver"e basın.</div><div class="row"><button class="btn pri" data-act="pushon">🔔 Bildirimleri aç</button></div>`}
+  </div>`;
+}
 async function boot(){
   if(DEMO){
     const ok = await local.load(); if(!ok || !D.users.length || !D.settings?.length || !D.tasks || !D.expenses) seed();
     let mid = null; try{ mid = localStorage.getItem(LS_KEY+'-me'); }catch(_){}
     ME = db.get('users', mid) || D.users[0];
-    render(); depositReminders(); const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); } return;
+    render(); const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); } return;
   }
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
   const { data:{ session } } = await sb.auth.getSession();
@@ -2641,7 +2694,7 @@ async function boot(){
   ME = D.users.find(u=>u.auth_id===session.user.id);
   if(ME?.role==='student'){ $('#app').innerHTML = `<main><div class="card">Öğrenci uygulaması yakında.</div></main>`; return; }
   if(!ME){ $('#app').innerHTML = `<main><div class="card">Bu hesap henüz ekibe eklenmemiş. Nurettin Bey'e haber verin.</div></main>`; return; }
-  render(); presInit(); depositReminders(); setInterval(depositReminders, 30*60e3);
+  render(); presInit(); pushInit();
   const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); }
 }
 function loginView(mode){
@@ -2682,7 +2735,7 @@ function sheetCode(u, code){
 }
 function sheetPassword(){
   return () => `<div class="sheet-h"><h2>Şifremi değiştir</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
-  <form class="stack" data-form="password"><label class="f">Yeni şifre (en az 6 karakter)<input id="pw-new" name="password" type="password" minlength="6" required autocomplete="new-password"></label><div class="row"><button class="btn pri" type="submit">Kaydet</button></div></form>`;
+  ${!DEMO?`<div class="row small" style="gap:8px;margin-bottom:8px">Bildirimler: <b>${ui.push==='acik'?'açık':'kapalı'}</b> <button class="btn sm" type="button" data-act="pushhelp">${ui.push==='acik'?'Ayarlar':'Aç'}</button></div>`:''}<form class="stack" data-form="password"><label class="f">Yeni şifre (en az 6 karakter)<input id="pw-new" name="password" type="password" minlength="6" required autocomplete="new-password"></label><div class="row"><button class="btn pri" type="submit">Kaydet</button></div></form>`;
 }
 boot();
 
