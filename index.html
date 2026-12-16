@@ -198,6 +198,7 @@ textarea{min-height:76px;resize:vertical}
   #print-area .pp{break-inside:avoid;page-break-inside:avoid}
   @page{size:A4 landscape;margin:7mm}
 }
+.credit{text-align:center;font-size:11px;color:var(--muted,#8a8a8a);opacity:.8;padding:28px 0 calc(90px + env(safe-area-inset-bottom))}
 </style>
 
 <div id="app"></div>
@@ -694,7 +695,7 @@ function render(){
     <nav class="side" aria-label="Menü">${list.map(([k,t,i])=>`<a href="#${k}" class="${r===k?'on':''}">${ic(i)}<span>${t}</span>${b[k]?`<span class="dot">${b[k]}</span>`:''}</a>`).join('')}</nav>
     <div style="min-width:0">
       ${DEMO?`<div class="demo">Tanıtım sürümü: isimler ve tutarlar örnektir, değişiklikler sadece bu cihazda kalır. Eğitmen ekranını görmek için üstteki kutudan bir hocayı seçin. <a href="#" data-act="reset" style="color:inherit">Örnek veriyi baştan yükle</a></div>`:''}
-      <main>${views[r]()}</main>
+      <main>${views[r]()}<div class="credit">© 2026 Boutich Akademi · Hazırlayan: Nurettin Eryüksel</div></main>
     </div>
     <nav class="tabs" aria-label="Sekmeler">${tabs.map(([k,t,i])=>`<a href="#${k}" class="${r===k || (k==='menu' && !TAB_ADMIN.includes(r))?'on':''}">${ic(i)}<span>${t}</span>${(k==='menu'?extraDot:b[k])?`<span class="dot">${k==='menu'?extraDot:b[k]}</span>`:''}</a>`).join('')}</nav>
   </div>
@@ -2767,7 +2768,7 @@ function loginView(mode){
     <button class="btn pri">Hesabımı etkinleştir</button><div class="small" id="ac-msg" style="color:var(--bad)"></div>
     <a href="#" class="small" id="to-login">Giriş ekranına dön</a></form>`
   : `<form class="card stack" id="login"><label class="f">E-posta<input id="lg-mail" name="email" type="email" required autocomplete="username"></label><label class="f">Şifre<input id="lg-pass" name="password" type="password" required autocomplete="current-password"></label><button class="btn pri">Giriş yap</button><div class="small" id="lg-msg" style="color:var(--bad)"></div>
-    <a href="#" class="small" id="to-act">İlk kez mi giriyorsunuz? Kodla hesabınızı etkinleştirin</a></form>`}</main>`;
+    <a href="#" class="small" id="to-act">İlk kez mi giriyorsunuz? Kodla hesabınızı etkinleştirin</a></form>`}<div class="credit">© 2026 Boutich Akademi · Hazırlayan: Nurettin Eryüksel</div></main>`;
   if(act){
     $('#to-login').onclick = e => { e.preventDefault(); loginView(); };
     $('#actf').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); $('#ac-msg').textContent = '';
