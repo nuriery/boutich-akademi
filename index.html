@@ -485,7 +485,9 @@ function occIds(cid, weekStart){
   const we = addDays(weekStart,6); const ids = new Map();
   for(const k of D.kurs){
     if(k.class_id!==cid || k.status==='iptal') continue;
-    if(k.status==='birakti'){ const lr = db.get('registrations',k.registration_id)?.left_at; if(!lr || lr < weekStart) continue; }
+    if(k.status==='birakti'){ // bırakan öğrenci: bıraktığı günden sonraki derslerde görünmez (aynı gün yoklaması varsa görünür)
+      const lr = db.get('registrations',k.registration_id)?.left_at; const cw = db.get('classes',cid)?.weekday; const ld = cw ? addDays(weekStart, cw-1) : weekStart;
+      if(!lr || lr < ld || (lr===ld && !(X.attByKur[k.id]||[]).some(a=>a.date===ld))) continue; }
     const ki = X.kur[k.id]; if(!ki) continue;
     if(k.start_date > we) continue;
     const finished = ki.lessons>=DERS_PER_KUR ? (X.attByKur[k.id]||[]).filter(used)[DERS_PER_KUR-1].date : null;
