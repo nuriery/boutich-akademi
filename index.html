@@ -702,6 +702,12 @@ function vMenu(){
 }
 
 /* ---------- ÖZET ---------- */
+function orphanClasses(insId){
+  // eğitmeni pasif/silinmiş ama hâlâ öğrencisi olan sınıflar
+  const T = today();
+  return D.classes.filter(c=>c.active && (insId ? c.instructor_id===insId : (()=>{ const u = db.get('users', c.instructor_id); return !u || u.active===false; })()))
+    .map(c=>({c, n:new Set(D.kurs.filter(k=>k.class_id===c.id && k.status==='aktif' && (X.kur[k.id]?.endDate||k.start_date) >= T).map(k=>k.student_id)).size})).filter(x=>x.n>0);
+}
 function vOzet(){
   const T = today();
   const calls = D.leads.filter(l=>!['kayit','vazgecti'].includes(l.status) && (l.status==='yeni' || (l.call_on && l.call_on<=T))).sort(by('call_on'));
@@ -715,6 +721,7 @@ function vOzet(){
   const ending = [...new Set([...Object.values(X.curKur).filter(k=>k && X.kur[k.id].lessons>=DERS_PER_KUR-1), ...D.kurs.filter(k=>k.status==='aktif' && ['evet','baska'].includes(contOf(k)))])].filter(k=>!hasNextKur(k) && contOf(k)!=='hayir');
   return `
   <div class="row between"><h1>Merhaba ${esc(ME.name)}</h1><span class="muted small">${fdateL(T)}</span></div>
+  ${(()=>{ const O = orphanClasses(); return O.length ? `<section class="card stack" style="border-color:var(--bad)"><b style="color:var(--bad)">Eğitmeni olmayan sınıflar</b><div class="small">Bu sınıfların eğitmeni pasif. Öğrencilerin yoklamasını kimse alamıyor. Sınıfa yeni eğitmen atayın (Sınıfı düzenle) ya da öğrencileri başka sınıfa taşıyın (öğrenci kartı > Sınıf değiştir).</div><div class="list">${O.map(({c,n})=>`<div class="item tap" data-act="griddetail" data-id="${c.id}" data-d="${T}"><div class="grow"><div class="title">${esc(clsLabel(c))}</div><div class="small muted">Eğitmen: ${esc(usName(c.instructor_id)||'yok')} (pasif) · ${n} öğrenci</div></div>${pill('Eğitmen ata','bad')}</div>`).join('')}</div></section>` : ''; })()}
   <div class="kpis">
     <a class="kpi ${calls.length?'alert':''}" href="#adaylar"><b>${calls.length}</b><span>Bugün aranacak aday</span></a>
     <a class="kpi" href="#odemeler"><b class="num">${tl(totalDebt)}</b><span>${debtors.length} öğrencinin kalan borcu</span></a>
@@ -1455,6 +1462,7 @@ function sheetClassWeek(cid, date){
       const tag = m.cont ? pill('Devam edecek, yeni kaydı açılmalı','ok') : m.guest ? pill(m.guest.kind==='ek'?'Hızlandırılmış':'Telafi','acc') : k && k.start_date>=W && k.start_date<=addDays(W,6) ? pill(k.seq>1?'Bu hafta devam ediyor':'Bu hafta başlıyor','ok') : k && k.start_date>addDays(W,6) ? pill('Erken kayıt') : lastWeekTag(k, W);
       return `<div class="item tap" data-act="student" data-id="${m.sid}" style="flex-wrap:wrap"><div class="grow" style="min-width:170px"><div class="title">${esc(stName(m.sid))}</div><div class="small muted">${k?`${k.seq}. kur · ${ki?ki.lessons:0}/${DERS_PER_KUR} ders · başlangıç ${fdate(k.start_date)}`:''}${m.guest?` · ${fdate(m.guest.date)}`:''}</div></div><div class="row" style="gap:6px">${tag}${bal>0?pill('Borç '+tl(bal),'bad'):''}</div></div>`; };
     return `<div class="sheet-h"><h2>${GUN[c.weekday]} ${c.time} · ${esc(brName(c.branch_id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    ${(()=>{ const iu = db.get('users', c.instructor_id); return c.active && (!iu || iu.active===false) ? `<div class="hint" style="border-color:var(--bad)"><b>Bu sınıfın eğitmeni pasif.</b> ${isAdmin()?'"Sınıfı düzenle" ile yeni eğitmen atayın ya da öğrencileri başka sınıfa taşıyın.':'Ofise haber verin.'}</div>` : ''; })()}
     <div class="row small" style="gap:8px;flex-wrap:wrap">${pill(LEVEL[c.level]||'')} <span>Eğitmen: ${isAdmin()?`<a href="#" data-act="edituser" data-id="${c.instructor_id}"><b>${esc(usName(c.instructor_id))}</b></a>`:`<b>${esc(usName(c.instructor_id))}</b>`}</span> <span class="muted">${fdate(W)} – ${fdate(addDays(W,6))} haftası</span></div>
     <div class="row" style="gap:8px;align-items:center">${(()=>{ const pk = periodLoad(cid, W).n; return `<span class="pill ${pk>=maxCap()?'bad':pk>=c.capacity?'warn':'ok'}" style="font-size:.95rem;padding:5px 12px">${n} - ${pk}/${c.capacity}</span><span class="small muted">bu hafta ${n} · 4 haftalık dönemde ${pk}</span>`; })()}${!c.active?pill('Pasif'):''}</div>
     <div class="chips" role="group"><button class="chip ${ui.cwTab!=='donem'?'on':''}" data-act="cwtab" data-k="hafta">Bu hafta (${n})</button><button class="chip ${ui.cwTab==='donem'?'on':''}" data-act="cwtab" data-k="donem">Dönem: 4 hafta (en kalabalık ${periodLoad(cid, W).n})</button></div>
@@ -1573,7 +1581,7 @@ function sheetClass(id){
       <label class="f">Gün<select id="cl-w" name="weekday">${GUN.slice(1).map((g,i)=>`<option value="${i+1}" ${+c.weekday===i+1?'selected':''}>${g}</option>`).join('')}</select></label>
       <label class="f">Saat<select id="cl-t" name="time">${SLOTS.map(t=>`<option ${c.time===t?'selected':''}>${t}</option>`).join('')}</select></label>
       <label class="f">Seviye<select id="cl-l" name="level">${Object.entries(LEVEL).map(([k,v])=>`<option value="${k}" ${c.level===k?'selected':''}>${v}</option>`).join('')}</select></label>
-      <label class="f">Eğitmen<select id="cl-e" name="instructor_id" required><option value="">Seçin</option>${D.users.filter(u=>u.role==='instructor').map(u=>`<option value="${u.id}" ${c.instructor_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>
+      <label class="f">Eğitmen<select id="cl-e" name="instructor_id" required><option value="">Seçin</option>${D.users.filter(u=>u.role==='instructor' && (u.active!==false || c.instructor_id===u.id)).map(u=>`<option value="${u.id}" ${c.instructor_id===u.id?'selected':''}>${esc(u.name)}${u.active===false?' (pasif)':''}</option>`).join('')}</select></label>
       <label class="f">Kontenjan<input id="cl-cap" name="capacity" type="number" value="${c.capacity}"></label>
     </div>
     <label class="f"><span><input type="checkbox" id="cl-act" name="active" ${c.active?'checked':''} style="width:auto;min-height:0"> Aktif (yeni öğrenci alınıyor)</span></label>
@@ -2311,8 +2319,11 @@ document.addEventListener('click', async e => {
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
     case 'dmfu': if(!isAdmin()) break; if(await dmUpd('follow_ups', id, {status:el.dataset.k, sent_at: el.dataset.k==='gonderildi' ? new Date().toISOString() : null})){ render(); toast(el.dataset.k==='gonderildi'?'Gönderildi olarak işaretlendi':'Atlandı'); } break;
     case 'useraccess': { const u = db.get('users',id); const on = el.dataset.v==='1';
-      if(!on && !confirm(`${u.name} uygulamaya artık giremeyecek ve hiçbir bilgiyi göremeyecek. Telefonunda açık olsa bile veriler hemen kapanır. Kayıtları, sınıfları ve geçmişi silinmez. Devam edilsin mi?`)) break;
-      await db.upd('users',id,{active:on}); render(); toast(on?'Erişim açıldı':'Erişim kapatıldı'); break; }
+      const O = !on && u.role==='instructor' ? orphanClasses(u.id) : [];
+      if(!on && !confirm(`${u.name} uygulamaya artık giremeyecek ve hiçbir bilgiyi göremeyecek. Telefonunda açık olsa bile veriler hemen kapanır. Kayıtları, sınıfları ve geçmişi silinmez.${O.length?`\n\nDİKKAT: ${u.name} hocanın öğrencisi olan ${O.length} sınıfı var:\n${O.map(x=>'• '+clsLabel(x.c)+' ('+x.n+' öğrenci)').join('\n')}\nBu sınıflara yeni eğitmen atamanız ya da öğrencileri başka sınıfa taşımanız gerekecek.`:''}\n\nDevam edilsin mi?`)) break;
+      await db.upd('users',id,{active:on});
+      if(O.length){ const title = `${u.name} pasif: ${O.length} sınıfa yeni eğitmen atayın`; if(!D.tasks.some(t=>t.title===title && t.status==='acik')) await db.ins('tasks',{kind:'talep', title, body:O.map(x=>clsLabel(x.c)+' · '+x.n+' öğrenci').join('\n')+'\nSınıfı düzenle ile eğitmen atayın ya da öğrencileri başka sınıfa taşıyın.', from_id:ME.id, to_id:null, status:'acik', created_at:today()}); }
+      render(); toast(on?'Erişim açıldı':O.length?'Erişim kapatıldı. Eğitmensiz kalan sınıflar Özet\'te gösteriliyor':'Erişim kapatıldı'); break; }
     case 'logmore': loadLog(); break;
     case 'logall': ui.log = null; render(); break;
     case 'stulog': ui.log = {who:'',tbl:'',from:addDays(today(),-365),to:today(),rows:[],more:false,sid:id}; ui.sheet = null; location.hash = '#gecmis'; loadLog(); break;
