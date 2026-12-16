@@ -618,7 +618,14 @@ async function ocr(dataUrl){
 /* ---------- arayüz durumu ---------- */
 const ui = { sheet:null, leadFilter:'aktif', stuQ:'', payTab:'borc', bankTab:'bekliyor', hkMonth:month(today()), day:today(), openClass:null, draft:{} };
 const ROLE = {admin:'Yönetici', staff:'Kayıt takip sorumlusu', instructor:'Eğitmen'};
-const isAdmin = () => ME?.role==='admin' || ME?.role==='staff';   // ofis ekranlarını görür
+const isAdmin = () => ME?.role==='admin' || ME?.role==='staff';
+// ödeme girilince "kapora yok: arayıp teyit edin" görevi kapanır (canlıda sunucu da kapatır, burada ekran hemen güncellensin)
+{ const _ins = db.ins.bind(db);
+  db.ins = async (t, row) => { const r = await _ins(t, row);
+    if(t==='payments' && +row.amount>0){ const nm = stName(row.student_id);
+      for(const k of D.tasks.filter(x=>x.status==='acik' && x.title.startsWith(nm+' ilk dersi ') && x.title.endsWith('kapora yok: arayıp teyit edin'))){
+        if(DEMO) await db.upd('tasks', k.id, {status:'tamam', done_at:today(), done_by:ME?.id}); else Object.assign(k, {status:'tamam', done_at:today(), done_by:ME?.id}); } }
+    return r; }; }   // ofis ekranlarını görür
 const isBoss = () => ME?.role==='admin';                          // para, hakediş, ayarlar
 const OWNER_ID = 'u-nurettin';                                    // 3 günden eski ödemeleri düzeltebilen tek kişi
 const PAY_FIX_DAYS = 3;
