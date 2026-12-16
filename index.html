@@ -448,7 +448,9 @@ function derive(){
     for(const p of pays){ acc += Number(p.amount); if(acc >= goal - 0.5){ paidDate = p.date; break; } }
     if(need<=0) paidDate = k.start_date;
     const lessonsDate = lessons>=DERS_PER_KUR ? att[DERS_PER_KUR-1].date : null;
-    const complete = k.status==='aktif' && !!lessonsDate && !!paidDate;   // bırakılan (birakti) kur tamamlanmış sayılmaz, hakediş çıkmaz
+    // bırakan öğrencide kapanış ücreti düşürülse de hakediş için ilk ücretin (o kura düşen payı) tamamı ödenmiş olmalı (16 Ara, Nurettin)
+    const fullOk = !(reg && reg.status==='birakti' && reg.orig_price!=null) || (X.regAlloc[reg.id]||0) >= Math.round(reg.orig_price * k.idx / reg.kur_count) - 0.5;
+    const complete = k.status==='aktif' && !!lessonsDate && !!paidDate && fullOk;   // bırakılan (birakti) kur tamamlanmış sayılmaz, hakediş çıkmaz
     X.kur[k.id] = {k, reg, att, lessons, paid: !!paidDate, need, complete, completeDate: complete ? (lessonsDate>paidDate?lessonsDate:paidDate) : null, endDate:kurPlanEnd(k)};
   }
   const kursBy = {};
