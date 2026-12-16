@@ -433,7 +433,10 @@ function derive(){
     rs.forEach((r,i)=>{ X.regOffset[r.id] = off; off += +r.price||0; const a = i===rs.length-1 ? pool : Math.min(pool, +r.price||0); X.regAlloc[r.id] = a; pool -= a; }); }
   for(const k of D.kurs){
     const reg = db.get('registrations',k.registration_id);
-    const att = (X.attByKur[k.id]||[]).filter(used);
+    // kur dönemi bitti ve öğrenci devam etmiyorsa, yapılmamış telafi yanar (ders hakkından düşer)
+    const planEnd = kurPlanEnd(k); const goesOn = D.kurs.some(o=>o.student_id===k.student_id && o.seq>k.seq && o.status!=='iptal');
+    const expired = !goesOn && today() > planEnd;
+    const att = (X.attByKur[k.id]||[]).filter(a=>used(a) || (expired && isMoved(a) && !(a.link_id && (()=>{ const t = db.get('attendance', a.link_id); return t && cnt(t); })())));
     const lessons = Math.min(att.length, DERS_PER_KUR);
     const need = reg ? Math.round(reg.price * k.idx / reg.kur_count) : 0;
     let acc = 0, paidDate = null; const needG = need + (X.regOffset[k.registration_id]||0);
@@ -1004,7 +1007,7 @@ function stuAttendance(sid, kid){
     const opt = (v,t,on) => `<button type="button" class="${on?'on-'+v:''}" data-act="mark" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
     const by = a && !a.planned && a.by ? (a.by===c.instructor_id ? ' · eğitmen girdi' : ' · ofis girdi') : '';
     let ctl;
-    if(!canEditAtt(k, c, date)){ const txt = !a ? 'girilmedi' : isMoved(a) ? 'telafiye kaldı' : st==='var' ? 'geldi ✓' : st==='yok' ? 'gelmedi' : st==='izinli' ? 'haber verdi' : st; ctl = `<span class="small" title="${esc(attWhy(k,c))}">${txt} 🔒</span>`; }
+    if(!canEditAtt(k, c, date)){ const txt = !a ? 'girilmedi' : isMoved(a) ? 'telafiye kaldı' : st==='var' ? 'geldi ✓' : st==='yok' ? 'gelmedi' : st==='izinli' ? 'mazeret bildirdi' : st; ctl = `<span class="small" title="${esc(attWhy(k,c))}">${txt} 🔒</span>`; }
     else if(a && isMoved(a)){ const t = a.link_id && db.get('attendance',a.link_id); ctl = `<span class="small">${t?`Telafi: ${fdate(t.date)} ${t.planned?'(planlı)':t.status==='yok'?'(gelmedi)':'✓'}`:`Telafi günü seçilmedi`}</span>${!t?`<button class="btn sm pri" data-act="plan" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi" data-from="${a.id}">Telafi günü seç</button>`:''}`; }
     else ctl = `<div class="seg" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button></div>`;
     return `<div class="item" style="flex-wrap:wrap;gap:6px"><div class="grow" style="min-width:120px"><div class="title">${fdateL(date)}</div><div class="small muted">${date===T?'bugün':''}${by}</div></div>${ctl}</div>`; };
@@ -1047,7 +1050,7 @@ function sheetStudent(id){
           ${!ki.complete && ki.lessons<DERS_PER_KUR && ki.endDate<today() && ki.lessons>0?pill('Kur süresi doldu','bad'):''}</div>
           <div class="small muted">${esc(clsLabel(c))} · ${esc(usName(c?.instructor_id))} · başlangıç ${fdate(k.start_date)}</div>
           ${(isAdmin() || c?.instructor_id===ME.id) && k.status!=='iptal' ? `<button class="btn sm ghost" data-act="kuratt" data-id="${k.id}" style="padding-left:0">Yoklamayı gör / düzelt ›</button>`:''}
-          ${att.length?`<div class="small muted">${att.map(a=>`${fdate(a.date)} ${isMoved(a)?(a.link_id?'telafiye kaldı':'telafi bekliyor'):a.planned?(a.kind==='ek'?'hızlandırılmış planlı':'telafi planlı'):a.status==='var'?'✓':a.status==='telafi'?'telafi ✓':a.status==='ek'?'hızlandırılmış ✓':a.status==='izinli'?'haber verdi':a.kind?(a.kind==='ek'?'hızlandırılmışa gelmedi':'telafiye gelmedi'):'yok'}`).join(' · ')}</div>`:''}
+          ${att.length?`<div class="small muted">${att.map(a=>`${fdate(a.date)} ${isMoved(a)?(a.link_id?'telafiye kaldı':'telafi bekliyor'):a.planned?(a.kind==='ek'?'hızlandırılmış planlı':'telafi planlı'):a.status==='var'?'✓':a.status==='telafi'?'telafi ✓':a.status==='ek'?'hızlandırılmış ✓':a.status==='izinli'?'mazeret bildirdi':a.kind?(a.kind==='ek'?'hızlandırılmışa gelmedi':'telafiye gelmedi'):'yok'}`).join(' · ')}</div>`:''}
           </div>${admin && !ki.complete?`<button class="btn sm ghost" data-act="movekur" data-id="${k.id}">Sınıf değiştir</button>`:''}</div>`; }).join('') || '<div class="empty">Kur yok.</div>'}
     </div></section>
     <section class="card"><h3>Kayıtlar</h3><div class="list">${regs.map(r=>`<div class="item" style="flex-wrap:wrap"><div class="grow"><div class="title">${esc(PKG[r.package]?.ad||r.package)}${r.status==='birakti'?' '+pill('Bıraktı '+fdate(r.left_at),'warn'):''}${r.status==='iptal'?' '+pill('İptal'):''}</div><div class="small muted">${fdate(r.created_at)} · ödenen ${tl(X.regPaid[r.id])}</div></div><span class="money">${tl(r.price)}</span>${admin && r.status!=='iptal'?`<button class="btn sm" data-act="editreg" data-id="${r.id}">Kaydı düzelt</button>`:''}</div>`).join('')}</div></section>
@@ -1294,7 +1297,7 @@ function rosterRow(r, c, date){
     const tTxt = t ? `${GUN[tc?.weekday]||''} ${fdate(t.date)} ${tc?.time||''}` : '';
     const tState = !t ? '' : t.planned ? 'planlandı' : (t.status==='yok' ? 'gelmedi' : 'geldi ✓');
     if(!t) return `<div class="item" style="flex-wrap:wrap">${head(pill('Telafi bekliyor','warn'))}
-      <div class="small muted" style="flex:1 1 100%">Haber verdi, telafi günü henüz seçilmedi.</div>
+      <div class="small muted" style="flex:1 1 100%">Geçerli mazeretini bildirdi, telafi günü henüz seçilmedi.</div>
       <div class="row" style="gap:6px"><button class="btn sm pri" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi" data-from="${a.id}">Telafi günü seç</button><button class="btn sm ghost danger" data-act="unplan" data-id="" data-orig="${a.id}">Geri al</button></div>
     </div>`;
     return `<div class="item" style="flex-wrap:wrap">${head(pill('Telafiye kaldı','thr'))}
@@ -1303,7 +1306,7 @@ function rosterRow(r, c, date){
     </div>`;
   }
   const canEk = lessonsLeft(r.k, c.id, date) > 0;
-  if(!canEditAtt(r.k, c, date)) return `<div class="item" style="flex-wrap:wrap">${head()}<span class="small" title="${esc(attWhy(r.k,c))}">${!a?'girilmedi':st==='var'?'geldi ✓':st==='yok'?'gelmedi':st==='izinli'?'haber verdi':st} 🔒</span>${contBox(r.k, a, c, date)}</div>`;
+  if(!canEditAtt(r.k, c, date)) return `<div class="item" style="flex-wrap:wrap">${head()}<span class="small" title="${esc(attWhy(r.k,c))}">${!a?'girilmedi':st==='var'?'geldi ✓':st==='yok'?'gelmedi':st==='izinli'?'mazeret bildirdi':st} 🔒</span>${contBox(r.k, a, c, date)}</div>`;
   const byTag = !a || a.planned || !a.by ? '' : (a.by===c.instructor_id ? (ME.id!==c.instructor_id ? pill('Eğitmen girdi','ok') : '') : (ME.id===c.instructor_id ? pill('Ofis girdi','acc') : ''));
   return `<div class="item" style="flex-wrap:wrap">${head(byTag)}
     <div class="seg seg4" role="group" aria-label="Yoklama">${opt('var','Geldi',st==='var')}${opt('yok','Gelmedi',st==='yok')}<button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="telafi">Telafi</button><button type="button" data-act="plan" data-k="${r.k.id}" data-c="${c.id}" data-d="${date}" data-v="ek" ${canEk?'':'disabled title="Bu kurda ders hakkı kalmadı"'} style="${canEk?'':'opacity:.45;cursor:not-allowed'}">Hızlandırılmış</button></div>${contBox(r.k, a, c, date)}
@@ -1321,10 +1324,10 @@ function planOptions(k, fromClassId, fromDate, kind){
   const T = today();
   let start, end;
   if(kind==='ek'){ start = T > fromDate ? T : fromDate; end = addDays(start,27); }
-  else { start = T; end = addDays(fromDate > T ? fromDate : T, 7); }
-  // kur dönemi: 4 haftalık süre; dersleri hâlâ bitmediyse öğrenci devam ettiği için en az 1 hafta ileri açık
-  const kurEnd = ki?.endDate ? (ki.lessons < DERS_PER_KUR ? [ki.endDate, addDays(start,7)].sort().pop() : ki.endDate) : addDays(start,7);
-  if(kurEnd < end) end = kurEnd;
+  else { // telafi: kur dönemi içinde (dönemi uzatmaz); öğrenci sonraki kura devam ediyorsa o kurun dönemi içinde de yapılabilir
+    start = T; const nx = D.kurs.filter(o=>o.student_id===k.student_id && o.seq>k.seq && o.status!=='iptal').sort((a,b)=>a.seq-b.seq)[0];
+    end = nx ? kurPlanEnd(nx) : (ki?.endDate || addDays(T,7)); }
+  if(kind==='ek'){ const kurEnd = ki?.endDate ? (ki.lessons < DERS_PER_KUR ? [ki.endDate, addDays(start,7)].sort().pop() : ki.endDate) : addDays(start,7); if(kurEnd < end) end = kurEnd; }
   const cls = D.classes.filter(c=>c.active && c.instructor_id===insId && c.id!==k.class_id);
   const out = [];
   for(let d = start; d <= end; d = addDays(d,1)){
@@ -1353,7 +1356,7 @@ function sheetPlan(kurId, fromClassId, fromDate, kind, fromAttId){
       <span class="pill ${o.full?'bad':o.warn?'warn':'ok'}">${o.n}/${o.c.capacity}${o.full?' dolu':o.warn?' · 6. kişi':''}</span>
       <button class="btn sm ${o.full?'':'pri'}" ${kind==='ek' && lessonsLeft(k, fromClassId, fromDate) <= 0 ? 'disabled' : ''} data-act="doplan" data-k="${kurId}" data-c="${o.c.id}" data-d="${o.d}" data-v="${kind}" data-fc="${fromClassId}" data-fd="${fromDate}" data-from="${fromAttId||''}" ${o.full?'disabled':''}>Seç</button>
     </div>`).join('') : `<div class="empty">Bu aralıkta eğitmenin uygun başka dersi yok.</div>`}</div></div>
-    ${kind==='telafi' && !fromAttId ? `<button class="btn" data-act="planlater" data-k="${kurId}" data-c="${fromClassId}" data-d="${fromDate}">Haber verdi, günü sonra seçeceğim</button>`:''}`;
+    ${kind==='telafi' && !fromAttId ? `<button class="btn" data-act="planlater" data-k="${kurId}" data-c="${fromClassId}" data-d="${fromDate}">Geçerli mazereti var, günü sonra seçeceğim</button>`:''}`;
   };
 }
 async function doPlan(el){
