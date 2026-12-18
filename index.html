@@ -537,7 +537,7 @@ async function contTask(k, v){
   const name = stName(k.student_id); const c = db.get('classes', k.class_id);
   const title = v==='baska' ? `${name} devam edecek, başka sınıfa yerleştirin` : `${name} devam etmeyecek, arayıp nedenini sorun`;
   if(D.tasks.some(t=>t.title===title && t.status==='acik')) return;
-  await db.ins('tasks', {kind:'talep', title, body:`${k.seq}. kurunu ${clsLabel(c)} sınıfında bitirdi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+  await db.ins('tasks', {kind:'talep', cat: v==='baska'?'yerlestir':'birakan', title, body:`${k.seq}. kurunu ${clsLabel(c)} sınıfında bitirdi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
 }
 function contBox(k, a, c, date){
   // kurun son (4.) dersi işaretlendiyse ve sonraki kuru yoksa sor
@@ -1465,7 +1465,7 @@ async function firstMissTask(k, classId, date){
   const name = stName(k.student_id); const c = db.get('classes', classId);
   const title = `${name} ilk derse gelmedi, arayın`;
   if(D.tasks.some(t=>t.title===title && t.status==='acik')) return;
-  await db.ins('tasks', {kind:'talep', title, body:`${fdate(date)} · ${clsLabel(c)} sınıfındaki ilk dersine gelmedi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+  await db.ins('tasks', {kind:'talep', cat:'gelmedi', title, body:`${fdate(date)} · ${clsLabel(c)} sınıfındaki ilk dersine gelmedi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
   toast('Ofise "arayın" görevi gitti');
 }
 
@@ -1986,25 +1986,55 @@ function sheetExpense(){
 }
 
 /* ---------- GÖREVLER ---------- */
+const TASK_CATS = [['birakan','Dersi bırakanlar'],['kapora','Kapora eksik'],['gelmedi','İlk derse gelmeyen'],['yerlestir','Yerleştirme'],['makine','Makine arızası'],['bina','Elektrik / bina'],['malzeme','Malzeme talebi'],['gorev','Verilen görevler'],['diger','Diğer']];
+const TALEP_CATS = [['makine','Makine arızası'],['bina','Elektrik / bina arızası'],['malzeme','Malzeme / ihtiyaç'],['diger','Diğer']];
+function taskCat(t){
+  if(t.cat) return t.cat; const x = t.title||'';
+  if(/devam etmeyecek/.test(x)) return 'birakan';
+  if(/kapora yok/.test(x)) return 'kapora';
+  if(/ilk derse gelmedi/.test(x)) return 'gelmedi';
+  if(/başka sınıfa yerleştirin|yeni eğitmen atayın/.test(x)) return 'yerlestir';
+  if(t.kind==='talep' && /makine|iğne|masura|overlok|motor|pedal/i.test(x)) return 'makine';
+  if(t.kind==='talep' && /elektrik|priz|sigorta|lamba|ışık|klima|kombi|petek|su |tuvalet|kapı|cam/i.test(x)) return 'bina';
+  return t.kind==='gorev' ? 'gorev' : 'diger';
+}
+function taskPhone(t){ const m = String(t.body||'').match(/Telefon:\s*([0-9 +()-]{10,})/); return m ? dmTel(m[1]) : ''; }
 function vGorevler(){
-  const admin = isAdmin(); const f = ui.taskTab || 'acik';
+  const admin = isAdmin(); const f = ui.taskTab || 'acik'; const cf = ui.taskCat || 'hepsi';
   let L = D.tasks.filter(t=> admin ? true : (t.to_id===ME.id || t.from_id===ME.id));
   L = L.filter(t=> f==='hepsi' ? true : t.status===f).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9') || (b.created_at||'').localeCompare(a.created_at||''));
-  const talepler = L.filter(t=>t.kind==='talep'); const gorevler = L.filter(t=>t.kind==='gorev');
-  const row = t => { const late = t.due && t.due<today() && t.status==='acik';
+  const cnt = {}; for(const t of L){ const c = taskCat(t); cnt[c] = (cnt[c]||0)+1; }
+  const cats = TASK_CATS.filter(([k])=>cnt[k] || k===cf || (k==='birakan' && admin));
+  const LC = cf==='hepsi' ? L : L.filter(t=>taskCat(t)===cf);
+  const catName = k => (TASK_CATS.find(c=>c[0]===k)||[,''])[1];
+  const row = t => { const late = t.due && t.due<today() && t.status==='acik'; const tel = taskPhone(t);
     return `<div class="item" style="align-items:flex-start"><div class="grow"><div class="title">${esc(t.title)}</div>
       ${t.body?`<div class="small muted">${esc(t.body)}</div>`:''}
-      <div class="small muted">${t.kind==='talep'?esc(usName(t.from_id))+' iletti':esc(usName(t.from_id))+' → '+esc(usName(t.to_id))} · ${fdate(t.created_at)}${t.due?` · <span style="${late?'color:var(--bad)':''}">son gün ${fdate(t.due)}</span>`:''}</div></div>
-      ${t.status==='acik' ? ((admin || t.to_id===ME.id) ? `<button class="btn sm" data-act="taskdone" data-id="${t.id}">Tamamlandı</button>` : pill('Bekliyor','warn')) : `<span class="stack" style="align-items:flex-end;gap:4px">${pill('Tamamlandı','ok')}<button class="btn sm ghost" data-act="taskopen" data-id="${t.id}">Geri aç</button></span>`}</div>`; };
+      <div class="small muted">${cf==='hepsi'?esc(catName(taskCat(t)))+' · ':''}${t.kind==='talep'?esc(usName(t.from_id))+' iletti':esc(usName(t.from_id))+' → '+esc(usName(t.to_id))} · ${fdate(t.created_at)}${t.due?` · <span style="${late?'color:var(--bad)':''}">son gün ${fdate(t.due)}</span>`:''}</div></div>
+      <span class="stack" style="align-items:flex-end;gap:4px">${tel?`<a class="btn sm" href="${tel}">Ara</a>`:''}
+      ${t.status==='acik' ? ((admin || t.to_id===ME.id) ? `<button class="btn sm" data-act="taskdone" data-id="${t.id}">Tamamlandı</button>` : pill('Bekliyor','warn')) : `${pill('Tamamlandı','ok')}<button class="btn sm ghost" data-act="taskopen" data-id="${t.id}">Geri aç</button>`}</span></div>`; };
+  // bırakan öğrenciler (Öğrenci bıraktı işaretlenenler, son 90 gün): görev değil, arama listesi
+  let drops = '';
+  if(admin && cf==='birakan'){
+    const R = D.registrations.filter(r=>r.status==='birakti' && r.left_at && r.left_at>=addDays(today(),-90)).sort((a,b)=>(b.left_at||'').localeCompare(a.left_at||''));
+    drops = `<section class="card"><h2>Bıraktı olarak işaretlenenler (son 90 gün)</h2>${R.length?`<div class="list">${R.map(r=>{ const st = db.get('students',r.student_id); const tel = dmTel(st?.phone||'');
+      return `<div class="item"><div class="grow tap" data-act="student" data-id="${r.student_id}"><div class="title">${esc(stName(r.student_id))}</div><div class="small muted">${fdate(r.left_at)} bıraktı${r.left_note?' · '+esc(r.left_note):''}${st?.phone?' · '+phoneFmt(st.phone):''}</div></div>${tel?`<a class="btn sm" href="${tel}">Ara</a>`:''}</div>`; }).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
+  }
+  const list = (h, A) => `<section class="card"><h2>${h}</h2>${A.length?`<div class="list">${A.map(row).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
+  let body;
+  if(cf==='hepsi'){ const talepler = LC.filter(t=>t.kind==='talep'); const gorevler = LC.filter(t=>t.kind==='gorev');
+    body = list(admin?'Gelen arıza, talep ve otomatik görevler':'Yönetime ilettiklerim', talepler) + list(admin?'Verilen görevler':'Bana verilen görevler', gorevler); }
+  else body = list(catName(cf), LC) + drops;
   return `
   <div class="row between"><h1>${admin?'Görevler':'Görev / Talep'}</h1><div class="row">${admin?`<button class="btn pri" data-act="newtask" data-k="gorev">+ Görev ver</button>`:`<button class="btn pri" data-act="newtask" data-k="talep">+ Arıza / talep bildir</button>`}</div></div>
   <div class="chips">${[['acik','Açık'],['tamam','Tamamlanan'],['hepsi','Hepsi']].map(([k,t])=>`<button class="chip ${f===k?'on':''}" data-act="taskt" data-k="${k}">${t}</button>`).join('')}</div>
-  <section class="card"><h2>${admin?'Eğitmenlerden gelen arıza ve talepler':'Yönetime ilettiklerim'}</h2>${talepler.length?`<div class="list">${talepler.map(row).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>
-  <section class="card"><h2>${admin?'Verilen görevler':'Bana verilen görevler'}</h2>${gorevler.length?`<div class="list">${gorevler.map(row).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
+  <div class="chips">${[['hepsi','Tüm bölümler']].concat(cats).map(([k,t])=>`<button class="chip ${cf===k?'on':''}" data-act="taskc" data-k="${k}">${t}${k!=='hepsi'&&cnt[k]?` <b>${cnt[k]}</b>`:''}</button>`).join('')}</div>
+  ${body}`;
 }
 function sheetTask(kind){
   return () => `<div class="sheet-h"><h2>${kind==='talep'?'Arıza / talep bildir':'Görev ver'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
   <form class="stack" data-form="task" data-k="${kind}">
+    ${kind==='talep'?`<label class="f">Bölüm<select id="tk-cat" name="cat">${TALEP_CATS.map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></label>`:''}
     <label class="f">${kind==='talep'?'Konu':'Görev'}<input id="tk-title" name="title" required placeholder="${kind==='talep'?'Örn: 2 numaralı makinenin iğnesi kırık':'Örn: Yeni öğrencileri WhatsApp grubuna ekle'}"></label>
     <label class="f">Açıklama<textarea id="tk-body" name="body"></textarea></label>
     ${kind==='gorev'?`<div class="grid2"><label class="f">Kime<select id="tk-to" name="to_id" required>${D.users.filter(u=>u.role!=='student' && u.active!==false).map(u=>`<option value="${u.id}">${esc(u.name)}${u.role==='instructor'?' (eğitmen)':u.role==='staff'?' (kayıt takip)':''}</option>`).join('')}</select></label>
@@ -2340,7 +2370,7 @@ document.addEventListener('click', async e => {
       const O = !on && u.role==='instructor' ? orphanClasses(u.id) : [];
       if(!on && !confirm(`${u.name} uygulamaya artık giremeyecek ve hiçbir bilgiyi göremeyecek. Telefonunda açık olsa bile veriler hemen kapanır. Kayıtları, sınıfları ve geçmişi silinmez.${O.length?`\n\nDİKKAT: ${u.name} hocanın öğrencisi olan ${O.length} sınıfı var:\n${O.map(x=>'• '+clsLabel(x.c)+' ('+x.n+' öğrenci)').join('\n')}\nBu sınıflara yeni eğitmen atamanız ya da öğrencileri başka sınıfa taşımanız gerekecek.`:''}\n\nDevam edilsin mi?`)) break;
       await db.upd('users',id,{active:on});
-      if(O.length){ const title = `${u.name} pasif: ${O.length} sınıfa yeni eğitmen atayın`; if(!D.tasks.some(t=>t.title===title && t.status==='acik')) await db.ins('tasks',{kind:'talep', title, body:O.map(x=>clsLabel(x.c)+' · '+x.n+' öğrenci').join('\n')+'\nSınıfı düzenle ile eğitmen atayın ya da öğrencileri başka sınıfa taşıyın.', from_id:ME.id, to_id:null, status:'acik', created_at:today()}); }
+      if(O.length){ const title = `${u.name} pasif: ${O.length} sınıfa yeni eğitmen atayın`; if(!D.tasks.some(t=>t.title===title && t.status==='acik')) await db.ins('tasks',{kind:'talep', cat:'yerlestir', title, body:O.map(x=>clsLabel(x.c)+' · '+x.n+' öğrenci').join('\n')+'\nSınıfı düzenle ile eğitmen atayın ya da öğrencileri başka sınıfa taşıyın.', from_id:ME.id, to_id:null, status:'acik', created_at:today()}); }
       render(); toast(on?'Erişim açıldı':O.length?'Erişim kapatıldı. Eğitmensiz kalan sınıflar Özet\'te gösteriliyor':'Erişim kapatıldı'); break; }
     case 'logmore': loadLog(); break;
     case 'logall': ui.log = null; render(); break;
@@ -2483,6 +2513,7 @@ document.addEventListener('click', async e => {
     case 'ggm': { const [y,m] = (ui.ggMonth||month(today())).split('-').map(Number); const d = new Date(y, m-1+(+el.dataset.n), 1); ui.ggMonth = `${d.getFullYear()}-${pad(d.getMonth()+1)}`; render(); break; }
     case 'newtask': open(sheetTask(el.dataset.k)); break;
     case 'taskt': ui.taskTab = el.dataset.k; render(); break;
+    case 'taskc': ui.taskCat = el.dataset.k; render(); break;
     case 'taskdone': await db.upd('tasks',id,{status:'tamam',done_at:today(),done_by:ME.id}); render(); toast('Tamamlandı olarak işaretlendi'); break;
     case 'taskopen': await db.upd('tasks',id,{status:'acik'}); render(); break;
     case 'edituser': open(sheetInstructor(id)); break;
@@ -2661,7 +2692,7 @@ document.addEventListener('submit', async e => {
   if(kind==='staff'){ const row = {name:fd.get('name').trim(),role:fd.get('role'),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase()}; if(!id) row.active = true; if(id===ME.id && row.role!=='admin'){ toast('Kendi yönetici yetkinizi kaldıramazsınız'); return; } if(id) await db.upd('users',id,row); else await db.ins('users',row); close(); toast('Kaydedildi'); }
   if(kind==='expense'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('expenses',{date:fd.get('date')||today(),category:fd.get('category'),branch_id:fd.get('branch_id')||null,amount:amt,note:fd.get('note')||'',by:ME.id}); close(); toast('Gider kaydedildi'); }
   if(kind==='payout'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('payouts',{instructor_id:id,month:ui.hkMonth,due:dueOf(db.get('users',id),ui.hkMonth),amount:amt,date:fd.get('date')||today(),note:fd.get('note')||'',by:ME.id}); close(); toast('Ödeme kaydedildi'); }
-  if(kind==='task'){ const k = f.dataset.k; await db.ins('tasks',{kind:k,title:fd.get('title').trim(),body:fd.get('body')||'',from_id:ME.id,to_id:k==='gorev'?fd.get('to_id'):null,status:'acik',due:fd.get('due')||null,created_at:today()}); close(); toast(k==='talep'?'Yönetime iletildi':'Görev verildi'); }
+  if(kind==='task'){ const k = f.dataset.k; await db.ins('tasks',{kind:k,cat:fd.get('cat')||(k==='gorev'?'gorev':'diger'),title:fd.get('title').trim(),body:fd.get('body')||'',from_id:ME.id,to_id:k==='gorev'?fd.get('to_id'):null,status:'acik',due:fd.get('due')||null,created_at:today()}); close(); toast(k==='talep'?'Yönetime iletildi':'Görev verildi'); }
   if(kind==='settings'){
     const st = JSON.parse(JSON.stringify(SET()));
     for(const k of Object.keys(st.packages)){ st.packages[k].ad = fd.get('ad_'+k)||st.packages[k].ad; st.packages[k].fiyat = +fd.get('fiyat_'+k)||0; st.packages[k].kur = Math.max(1,+fd.get('kur_'+k)||1); }
@@ -2701,7 +2732,7 @@ async function depositReminders(){
       if(t - regTime(r) < 36*3600e3) continue;   // ilk dersten 36 saatten az önce alınan kayıt: hatırlatma yok
       const name = stName(k.student_id); const title = `${name} ilk dersi ${fdate(d)} ${c.time}, kapora yok: arayıp teyit edin`;
       if(D.tasks.some(x=>x.title===title)) continue;
-      await db.ins('tasks', {kind:'talep', title, body:`${clsLabel(c)} sınıfı. Kapora/ödeme girilmemiş. Arayıp derse geleceğini teyit edin. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+      await db.ins('tasks', {kind:'talep', cat:'kapora', title, body:`${clsLabel(c)} sınıfı. Kapora/ödeme girilmemiş. Arayıp derse geleceğini teyit edin. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
       made++; }
     if(made){ X = derive(); render(); }
   }catch(e){ console.warn(e); } finally{ depositReminders.busy = false; }
