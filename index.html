@@ -176,18 +176,19 @@ textarea{min-height:76px;resize:vertical}
 .lg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 .slot{font-family:var(--f-display);font-weight:700;font-size:1.05rem;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
-#print-area{display:none;color:#000;background:#fff;font:9px/1.25 Arial,Helvetica,sans-serif}
+#print-area{display:none;color:#000;background:#fff;font:11px/1.25 Arial,Helvetica,sans-serif}
 #print-area.measure{display:block;position:absolute;left:0;top:0;width:283mm;z-index:-5}
-#print-area .pp h1{font-size:14px;margin:0 0 4px;color:#000}
-#print-area .pp .sub{font-size:9px;margin:0 0 6px;color:#333}
+#print-area .pp h1{font-size:16px;margin:0 0 3px;color:#000}
+#print-area .pp .sub{font-size:10px;margin:0 0 5px;color:#333}
 #print-area .pp table{width:100%;border-collapse:collapse;table-layout:fixed}
 #print-area .pp th,#print-area .pp td{border:1px solid #888;vertical-align:top;padding:3px}
-#print-area .pp th{background:#eee;font-size:10px}
-#print-area .pp th.s{width:40px}
-#print-area .pp .h{font-weight:bold;font-size:9px;margin-bottom:2px;display:flex;justify-content:space-between}
+#print-area .pp th{background:#eee;font-size:12px}
+#print-area .pp tbody tr{height:134px}   /* her saat satırı eşit yükseklikte (boş saatler de) */
+#print-area .pp th.s{width:44px}
+#print-area .pp .h{font-weight:bold;font-size:11.2px;margin-bottom:3px;display:flex;justify-content:space-between;gap:4px}
 #print-area .pp .h.full{color:#b00}
-#print-area .pp .pl{font-size:8.5px;line-height:1.2;margin:0 0 3px;word-break:break-word}
-#print-area .pp .pl i{font-style:normal;color:#444;font-size:7.5px}
+#print-area .pp .pl{font-size:11.2px;line-height:1.2;margin:0 0 2px;word-break:break-word}   /* ~8 punto */
+#print-area .pp .pl i{font-style:normal;color:#444;font-size:9.5px;white-space:nowrap}
 #print-area .pp .fut,#print-area .pp .fut i{color:#1a5ea8}
 #print-area .pp .end,#print-area .pp .end i{color:#a85a00}
 #print-area .pp .none{color:#aaa;text-align:center}
@@ -1535,15 +1536,15 @@ function printPlan(){
     const cell = (w,t) => { const c = C.find(c=>c.weekday===w && c.time===t); if(!c) return '<td class="none">·</td>';
       const n = occ(c.id, W), pk = periodLoad(c.id, W).n;
       const L = periodMembers(c.id, W).sort((a,b)=>a.first.localeCompare(b.first) || stName(a.sid).localeCompare(stName(b.sid),'tr'));
-      const line = e => { const nm = esc(stName(e.sid)); const L = (cls, d) => `<div class="pl ${cls}">${nm}<br><i>${d}</i></div>`;
+      const line = e => { const nm = esc(stName(e.sid)); const L = (cls, d) => `<div class="pl ${cls}">${nm} <i>${d}</i></div>`;
         if(e.cont) return L('', 'devam edecek');
         if(e.first > W) return L('fut', 'başlar ' + fdate(e.k && e.k.class_id===c.id ? (()=>{ let x = e.k.start_date; while(wday(x)!==c.weekday) x = addDays(x,1); return x; })() : addDays(e.first, c.weekday-1)));
-        if(e.guest) return L('', 'telafi / hızlandırılmış');
+        if(e.guest) return L('', 'telafi/hızl.');
         const wn = e.k ? kurWeekNo(e.k, W) : ''; const ends = e.k && kurEnd(e.k) < endW;
-        return L(ends?'end':'', `${e.k?e.k.seq+'. kur, ':''}${wn?wn+'. hafta':''}${ends?' · bitiş '+fdate(kurEnd(e.k)):''}`); };
+        return L(ends?'end':'', `${e.k?e.k.seq+'.k ':''}${wn?wn+'.hf':''}${ends?' · bitiş '+fdate(kurEnd(e.k)):''}`); };
       return `<td><div class="h${pk>=c.capacity?' full':''}"><span>${n} - ${pk}/${c.capacity}</span><span>${esc((usName(c.instructor_id)||'').split(' ')[0])}</span></div>${L.map(line).join('')||'<div class="none">boş</div>'}</td>`; };
     return `<div class="pp"><h1>Boutich Akademi · ${esc(b.name)} · Aylık sınıf planı</h1>
-      <div class="sub">${fdate(W)} – ${fdate(endW)} (4 hafta) · Hücre başı: bu hafta - dönem / kontenjan, eğitmen · "2. hf" = o hafta kurunun 2. haftasında · mavi = ileri tarihte başlayacak · turuncu = dönem içinde bitiyor · Yazdırma: ${fdate(today())}</div>
+      <div class="sub">${fdate(W)} – ${fdate(endW)} (4 hafta) · Hücre başı: bu hafta - dönem / kontenjan, eğitmen · "1.k 2.hf" = 1. kur, o hafta kurun 2. haftası · mavi = ileri tarihte başlayacak · turuncu = dönem içinde bitiyor · Yazdırma: ${fdate(today())}</div>
       <table><thead><tr><th class="s"></th>${GUN.slice(1).map(g=>`<th>${g}</th>`).join('')}</tr></thead>
       <tbody>${SLOTS.map(t=>`<tr><th class="s">${t}</th>${[1,2,3,4,5,6,7].map(w=>cell(w,t)).join('')}</tr>`).join('')}</tbody></table></div>`; }).join('');
   const el = document.getElementById('print-area'); el.innerHTML = pages;
