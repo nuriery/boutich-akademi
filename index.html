@@ -1072,11 +1072,11 @@ function payRow(p){
   return `<div class="item${fix?' tap':''}"${fix?` data-act="editpay" data-id="${p.id}" title="Düzeltmek için dokunun"`:''}><div class="grow"><div class="title">${esc(stName(p.student_id))}</div><div class="small muted">${fdate(p.date)} · ${METHOD[p.method]}${p.note?' · '+esc(p.note):''}</div></div><div class="stack" style="align-items:flex-end;gap:4px"><span class="money"${p.amount<0?' style="color:var(--bad,#b3261e)"':''}>${p.amount<0?'−'+tl(-p.amount):tl(p.amount)}</span>${st}</div></div>`;
 }
 function sheetRegister(opts={}){
-  const d = ui.draft.reg ||= (()=>{ const l = opts.leadId ? db.get('leads',opts.leadId) : null; const st = opts.studentId ? db.get('students',opts.studentId) : null; const cls = st ? X.studentClass(st.id) : null;
+  const d = ui.draft.reg ||= (()=>{ const l = opts.leadId ? db.get('leads',opts.leadId) : opts.dmLead ? {name:opts.dmLead.name||'', phone:opts.dmLead.phone||'', branch_id:opts.dmLead.branch_id||null, interest:'temel', notes:['Instagram DM'+(opts.dmLead.ig_username?' @'+opts.dmLead.ig_username:''), opts.dmLead.interest?'İstediği gün/saat: '+opts.dmLead.interest:'', opts.dmLead.summary||''].filter(Boolean).join('\n')} : null; const st = opts.studentId ? db.get('students',opts.studentId) : null; const cls = st ? X.studentClass(st.id) : null;
     const pre = opts.classId ? db.get('classes',opts.classId) : null;
     if(pre) return {name:'',phone:'',branch_id:pre.branch_id,package:pre.level==='temel'?'temel':'3ay',price:null,class_id:pre.id,start_date:opts.date||'',from:opts.date||'',pay_amount:'',pay_method:'havale',notes:'',leadId:null,studentId:null};
     const lastK = st ? X.kursOf(st.id).slice().sort(by('start_date')).pop() : null; const contFrom = lastK && addDays(lastK.start_date,28) > today() ? addDays(lastK.start_date,28) : '';
-    return {from:contFrom, name:l?.name||st?.name||'', phone:l?.phone||st?.phone||'', branch_id:l?.branch_id||st?.branch_id||D.branches[0].id, package:st?'3ay':(l?.interest&&l.interest!=='temel'?'3ay':'temel'), price:null, class_id:cls?.id||'', start_date:'', pay_amount:'', pay_method:'havale', notes:l?.notes||'', leadId:opts.leadId||null, studentId:opts.studentId||null}; })();
+    return {from:contFrom, name:l?.name||st?.name||'', phone:l?.phone||st?.phone||'', branch_id:l?.branch_id||st?.branch_id||D.branches[0].id, package:st?'3ay':(l?.interest&&l.interest!=='temel'?'3ay':'temel'), price:null, class_id:cls?.id||'', start_date:'', pay_amount:'', pay_method:'havale', notes:l?.notes||'', leadId:opts.leadId||null, dmLeadId:opts.dmLead?.id||null, studentId:opts.studentId||null}; })();
   return () => {
     const P = PKG[d.package]; const price = d.price ?? P.fiyat;
     const classes = D.classes.filter(c=>c.active && c.branch_id===d.branch_id).sort((a,b)=>a.weekday-b.weekday || a.time.localeCompare(b.time));
@@ -2277,7 +2277,7 @@ function vDm(){
   const lateStyle = f => late(f) ? 'border-left:4px solid var(--bad);padding-left:10px' : '';
   let body = '';
   if(M.tab==='ara') body = ara.length ? `<div class="list">${ara.map(l=>`<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="grow stack" style="gap:4px;min-width:220px">${dmLeadInfo(l)}</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="dmset" data-id="${l.id}" data-k="kayit_oldu">Kayıt oldu</button><button class="btn sm" data-act="dmfail" data-id="${l.id}">Ulaşılamadı</button><button class="btn sm ghost" data-act="dmset" data-id="${l.id}" data-k="kaybedildi">Vazgeçti</button></div></div>`).join('')}</div>` : '<div class="empty">Aranacak kimse yok.</div>';
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="dmreg" data-id="${l.id}">Kayıt oldu: sınıfa yaz</button><button class="btn sm" data-act="dmfail" data-id="${l.id}">Ulaşılamadı</button><button class="btn sm ghost" data-act="dmset" data-id="${l.id}" data-k="kaybedildi">Vazgeçti</button></div></div>`).join('')}</div>` : '<div class="empty">Aranacak kimse yok.</div>';
   if(M.tab==='aramalar') body = calls.length ? `<div class="list">${calls.map(f=>{ const l = M.leads.find(x=>x.id===f.lead_id)||{}; const tel = dmTel(l.phone), wa = dmWa(l.phone, '');
       return `<div class="item" style="align-items:flex-start;flex-wrap:wrap;${lateStyle(f)}"><div class="grow stack" style="gap:6px;min-width:220px">${fuHead(f, l)}
         ${l.phone?`<div class="row" style="gap:6px;flex-wrap:wrap">${tel?`<a href="${tel}" class="btn sm" style="display:inline-flex">📞 ${esc(phoneFmt(l.phone))}</a>`:esc(l.phone)}${wa?`<a class="btn sm" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:'<div class="small muted">Telefon yok</div>'}
@@ -2416,6 +2416,7 @@ document.addEventListener('click', async e => {
     case 'dellead': await db.del('leads',id); close(); toast('Aday silindi'); break;
     case 'lead2reg': { const form = el.closest('form'); if(form) await saveLead(form, true); ui.draft = {}; open(sheetRegister({leadId:id})); break; }
     case 'newreg': ui.draft = {}; open(sheetRegister()); break;
+    case 'dmreg': { if(!isAdmin()) break; const l = ui.dm?.leads.find(x=>x.id===id); if(!l) break; ui.draft = {}; open(sheetRegister({dmLead:l})); break; }
     case 'continue': ui.draft = {}; open(sheetRegister({studentId:id})); break;
     case 'student': ui.draft = {}; if(ui.sheet && ui.sheet._cls) ui.backSheet = ui.sheet; open(sheetStudent(id)); break;
     case 'editstu': open(sheetEditStudent(id)); break;
@@ -2624,6 +2625,7 @@ document.addEventListener('submit', async e => {
     for(let i=1;i<=P.kur;i++) await db.ins('kurs',{registration_id:reg.id,student_id:st.id,class_id:d.class_id,seq:prev+i,idx:i,start_date:addDays(start,28*(i-1)),status:'aktif'});
     if(+d.pay_amount>0) await db.ins('payments',{student_id:st.id,registration_id:reg.id,amount:+d.pay_amount,date:today(),method:d.pay_method,holder_id:d.pay_method==='elden'?ME.id:null,handed:d.pay_method==='elden'?(isAdmin()?'onaylandi':'yok'):null,note:'Kayıtta alındı',by:ME.id});
     if(d.leadId) await db.upd('leads',d.leadId,{status:'kayit',student_id:st.id});
+    if(d.dmLeadId && ui.dm) await dmUpd('leads', d.dmLeadId, {status:'kayit_oldu', handled_by:ME.name});   // DM Satıcı'dan gelen kişi: kayıt oldu
     X = derive(); await movePaysFromCancelled(st.id);
     ui.draft = {}; open(sheetStudent(st.id)); toast('Kayıt tamamlandı. Sınıfın WhatsApp grubuna eklemeyi unutmayın.');
   }
