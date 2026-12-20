@@ -2266,17 +2266,35 @@ function vDm(){
   const M = ui.dm; if(!M || (!M.loaded && !M.busy && !M.err)){ setTimeout(()=>loadDm()); return '<h1>DM Satıcı</h1><div class="empty">Yükleniyor…</div>'; }
   const T = today();
   const ara = M.leads.filter(l=>l.status==='aranacak').sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
-  const fus = M.fus.filter(f=>f.status==='taslak' && f.due_date && f.due_date <= T);
-  const tabs = [['ara',`Aranacaklar (${ara.length})`],['takip',`Bugünkü takipler (${fus.length})`],['hepsi',`Tümü (${M.leads.length})`]];
+  const fus = M.fus.filter(f=>f.status==='taslak' && f.due_date && f.due_date <= T).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)));
+  const calls = fus.filter(f=>f.channel==='whatsapp'), msgs = fus.filter(f=>f.channel!=='whatsapp');   // mesajlar: instagram_elle (ve diğerleri)
+  if(M.tab==='takip') M.tab = 'aramalar';
+  const tabs = [['ara',`Aranacak adaylar (${ara.length})`],['aramalar',`Aramalar (${calls.length})`],['mesajlar',`Mesajlar (${msgs.length})`],['hepsi',`Tümü (${M.leads.length})`]];
+  const late = f => f.due_date < T;
+  const fuHead = (f, l) => `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b>${esc(l.name||l.ig_username||'İsimsiz')}</b>${l.ig_username?`<span class="small muted">@${esc(l.ig_username)}</span>`:''}${late(f)?`<span class="pill" style="background:var(--bad);color:#fff">${fdate(f.due_date)} · gecikti</span>`:''}</div>
+        <div class="small muted">${l.ig_account?'Hesap: <b>'+esc(l.ig_account)+'</b>':''}${l.branch_id?' · '+esc(db.get('branches',l.branch_id)?.name||''):''}</div>`;
+  const fuBtns = f => `<button class="btn sm pri" data-act="dmfu" data-id="${f.id}" data-k="gonderildi">Yapıldı</button><button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button>`;
+  const lateStyle = f => late(f) ? 'border-left:4px solid var(--bad);padding-left:10px' : '';
   let body = '';
   if(M.tab==='ara') body = ara.length ? `<div class="list">${ara.map(l=>`<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="grow stack" style="gap:4px;min-width:220px">${dmLeadInfo(l)}</div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="dmset" data-id="${l.id}" data-k="kayit_oldu">Kayıt oldu</button><button class="btn sm" data-act="dmfail" data-id="${l.id}">Ulaşılamadı</button><button class="btn sm ghost" data-act="dmset" data-id="${l.id}" data-k="kaybedildi">Vazgeçti</button></div></div>`).join('')}</div>` : '<div class="empty">Aranacak kimse yok.</div>';
-  if(M.tab==='takip') body = fus.length ? `<div class="list">${fus.map(f=>{ const l = M.leads.find(x=>x.id===f.lead_id)||{}; const wa = dmWa(l.phone, f.text);
-      return `<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="grow stack" style="gap:4px;min-width:220px">
-        <div class="row" style="gap:6px;flex-wrap:wrap"><b>${esc(l.name||l.ig_username||'İsimsiz')}</b>${l.ig_username?`<span class="small muted">@${esc(l.ig_username)}</span>`:''}${pill(DM_CH[f.channel]||f.channel||'','acc')}${f.due_date<T?pill(fdate(f.due_date)+' gecikti','warn'):''}</div>
+  if(M.tab==='aramalar') body = calls.length ? `<div class="list">${calls.map(f=>{ const l = M.leads.find(x=>x.id===f.lead_id)||{}; const tel = dmTel(l.phone), wa = dmWa(l.phone, '');
+      return `<div class="item" style="align-items:flex-start;flex-wrap:wrap;${lateStyle(f)}"><div class="grow stack" style="gap:6px;min-width:220px">${fuHead(f, l)}
+        ${l.phone?`<div class="row" style="gap:6px;flex-wrap:wrap">${tel?`<a href="${tel}" class="btn sm" style="display:inline-flex">📞 ${esc(phoneFmt(l.phone))}</a>`:esc(l.phone)}${wa?`<a class="btn sm" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:'<div class="small muted">Telefon yok</div>'}
         <div style="white-space:pre-wrap;background:var(--bg2,#f4f1ea);padding:8px;border-radius:8px">${esc(f.text||'')}</div>
-        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="dmcopy" data-id="${f.id}">Kopyala</button>${wa?`<a class="btn sm" href="${wa}" target="_blank" rel="noopener">WhatsApp'ta aç</a>`:''}<button class="btn sm pri" data-act="dmfu" data-id="${f.id}" data-k="gonderildi">Gönderildi</button><button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button></div>
-      </div></div>`; }).join('')}</div>` : '<div class="empty">Bugün gönderilecek takip mesajı yok.</div>';
+        ${l.summary?`<div class="small"><b>Özet:</b> ${esc(l.summary)}</div>`:''}
+        <div class="row" style="gap:6px;flex-wrap:wrap">${fuBtns(f)}</div>
+      </div></div>`; }).join('')}</div>` : '<div class="empty">Bugün aranacak kimse yok.</div>';
+  if(M.tab==='mesajlar') body = msgs.length ? `<div class="list">${msgs.map(f=>{ const l = M.leads.find(x=>x.id===f.lead_id)||{}; const u = String(l.ig_username||'').replace(/^@/,'').trim();
+      const ig = u ? `https://ig.me/m/${encodeURIComponent(u)}` : 'https://www.instagram.com/direct/inbox/';
+      const cp = `onclick="try{navigator.clipboard.writeText(this.dataset.t)}catch(e){}" data-t="${esc(f.text||'')}"`;
+      return `<div class="item" style="align-items:flex-start;flex-wrap:wrap;${lateStyle(f)}"><div class="grow stack" style="gap:6px;min-width:220px">${fuHead(f, l)}
+        ${l.ig_account?`<div class="small" style="background:#FFF4D6;padding:4px 8px;border-radius:6px">Bu hesaptan yazın: <b>${esc(l.ig_account)}</b></div>`:''}
+        <div style="white-space:pre-wrap;background:var(--bg2,#f4f1ea);padding:10px;border-radius:8px;font-size:17px;line-height:1.45">${esc(f.text||'')}</div>
+        ${l.summary?`<div class="small"><b>Özet:</b> ${esc(l.summary)}</div>`:''}
+        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="dmcopy" data-id="${f.id}">Kopyala</button><a class="btn sm pri" href="${ig}" target="_blank" rel="noopener" ${cp}>Kopyala + Instagram'da aç</a>${u?'':'<span class="small muted">kullanıcı adı yok, gelen kutusunda arayın</span>'}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">${fuBtns(f)}</div>
+      </div></div>`; }).join('')}</div>` : '<div class="empty">Bugün Instagram\'dan yazılacak mesaj yok.</div>';
   if(M.tab==='hepsi'){ const list = M.leads.filter(l=>!M.filter || l.status===M.filter);
     body = `<div class="chips"><button class="chip ${!M.filter?'on':''}" data-act="dmfilter" data-k="">Hepsi</button>${Object.entries(DM_ST).map(([k,[t]])=>`<button class="chip ${M.filter===k?'on':''}" data-act="dmfilter" data-k="${k}">${t} (${M.leads.filter(l=>l.status===k).length})</button>`).join('')}</div>
       ${list.length?`<div class="list">${list.map(l=>`<div class="item" style="align-items:flex-start"><div class="grow stack" style="gap:4px">${dmLeadInfo(l)}</div></div>`).join('')}</div>`:'<div class="empty">Bu durumda kimse yok.</div>'}`; }
@@ -2366,7 +2384,7 @@ document.addEventListener('click', async e => {
     case 'dmset': if(!isAdmin()) break; if(await dmUpd('leads', id, {status:el.dataset.k, handled_by:ME.name})){ render(); toast(el.dataset.k==='kayit_oldu' ? 'Kayıt oldu olarak işaretlendi. Kaydını Kayıt bölümünden açmayı unutmayın.' : 'Vazgeçti olarak işaretlendi'); } break;
     case 'dmfail': if(!isAdmin()) break; open(sheetDmFail(id)); break;
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
-    case 'dmfu': if(!isAdmin()) break; if(await dmUpd('follow_ups', id, {status:el.dataset.k, sent_at: el.dataset.k==='gonderildi' ? new Date().toISOString() : null})){ render(); toast(el.dataset.k==='gonderildi'?'Gönderildi olarak işaretlendi':'Atlandı'); } break;
+    case 'dmfu': if(!isAdmin()) break; if(await dmUpd('follow_ups', id, {status:el.dataset.k, sent_at: el.dataset.k==='gonderildi' ? new Date().toISOString() : null})){ render(); toast(el.dataset.k==='gonderildi'?'Yapıldı olarak işaretlendi':'Atlandı'); } break;
     case 'useraccess': { const u = db.get('users',id); const on = el.dataset.v==='1';
       const O = !on && u.role==='instructor' ? orphanClasses(u.id) : [];
       if(!on && !confirm(`${u.name} uygulamaya artık giremeyecek ve hiçbir bilgiyi göremeyecek. Telefonunda açık olsa bile veriler hemen kapanır. Kayıtları, sınıfları ve geçmişi silinmez.${O.length?`\n\nDİKKAT: ${u.name} hocanın öğrencisi olan ${O.length} sınıfı var:\n${O.map(x=>'• '+clsLabel(x.c)+' ('+x.n+' öğrenci)').join('\n')}\nBu sınıflara yeni eğitmen atamanız ya da öğrencileri başka sınıfa taşımanız gerekecek.`:''}\n\nDevam edilsin mi?`)) break;
