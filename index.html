@@ -168,11 +168,12 @@ textarea{min-height:76px;resize:vertical}
 .gc button:focus-visible{outline:2px solid var(--accent)}
 .gc b{font-variant-numeric:tabular-nums;font-size:.9rem}
 .gc span{font-size:.68rem;opacity:.8;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc.multi{height:auto;padding:0;background:none}.gc.multi button{min-height:40px;margin:0 0 3px}.gc.multi button.pas{background:var(--surface2);color:var(--muted)}
 .gc.none{color:var(--line)} .gc.pas{background:var(--surface2);color:var(--muted)}
-.gc.free,.lg.free{background:var(--accent-soft);color:var(--accent)}
-.gc.some,.lg.some{background:var(--ok-soft);color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
-.gc.warn,.lg.warn{background:var(--warn-soft);color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
-.gc.full,.lg.full{background:var(--bad-soft);color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.gc.free,.gc button.free,.lg.free{background:var(--accent-soft);color:var(--accent)}
+.gc.some,.gc button.some,.lg.some{background:var(--ok-soft);color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.gc.warn,.gc button.warn,.lg.warn{background:var(--warn-soft);color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
+.gc.full,.gc button.full,.lg.full{background:var(--bad-soft);color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
 .lg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 .slot{font-family:var(--f-display);font-weight:700;font-size:1.05rem;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
@@ -192,6 +193,7 @@ textarea{min-height:76px;resize:vertical}
 #print-area .pp .fut,#print-area .pp .fut i{color:#1a5ea8}
 #print-area .pp .end,#print-area .pp .end i{color:#a85a00}
 #print-area .pp .none{color:#aaa;text-align:center}
+#print-area .pp .cb + .cb{border-top:1px dashed #888;margin-top:3px;padding-top:3px}
 @media print{
   body > *:not(#print-area){display:none !important}
   html,body{height:auto !important;min-height:0 !important;margin:0 !important;padding:0 !important;overflow:visible !important;background:#fff !important}
@@ -1507,12 +1509,14 @@ function sheetClassWeek(cid, date){
 function weekGrid(){
   const W = ui.gridWeek || monday(today()); const br = ui.gridBranch || D.branches[0]?.id;
   const C = D.classes.filter(c=>c.branch_id===br);
-  const cell = (w,t) => { const c = C.find(c=>c.weekday===w && c.time===t); const date = addDays(W,w-1);
-    if(!c) return `<td class="gc none">·</td>`;
-    if(!c.active) return `<td class="gc pas" title="Pasif">pasif</td>`;
-    const n = occ(c.id, W); const pk = periodLoad(c.id, W).n; const cls = pk>=maxCap() ? 'full' : pk>=c.capacity ? 'warn' : pk>0 ? 'some' : 'free'; const cxl = cancelOf(c.id, date);
-    const past = date < today();
-    return `<td class="gc ${cls}"><button type="button" data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b title="bu hafta - 4 haftalık dönem / kontenjan">${n} - ${pk}/${c.capacity}</b><span>${cxl?'İPTAL':esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button></td>`; };
+  // aynı saatte birden fazla sınıf (iki eğitmen) olabilir: hepsi gösterilir, pasifler sadece aktif yoksa
+  const cell = (w,t) => { const all = C.filter(c=>c.weekday===w && c.time===t); const act = all.filter(c=>c.active); const date = addDays(W,w-1);
+    if(!all.length) return `<td class="gc none">·</td>`;
+    if(!act.length) return `<td class="gc pas" title="Pasif">pasif</td>`;
+    const btn = (c, withCls) => { const n = occ(c.id, W); const pk = periodLoad(c.id, W).n; const cls = pk>=maxCap() ? 'full' : pk>=c.capacity ? 'warn' : pk>0 ? 'some' : 'free'; const cxl = cancelOf(c.id, date);
+      return [cls, `<button type="button" ${withCls?`class="${cls}"`:''} data-act="griddetail" data-id="${c.id}" data-d="${date}" title="${GUN[w]} ${t} · ${esc(usName(c.instructor_id))}"><b title="bu hafta - 4 haftalık dönem / kontenjan">${n} - ${pk}/${c.capacity}</b><span>${cxl?'İPTAL':esc((usName(c.instructor_id)||'').split(' ')[0])}</span></button>`]; };
+    if(act.length===1){ const [cls, h] = btn(act[0], false); return `<td class="gc ${cls}">${h}</td>`; }
+    return `<td class="gc multi">${act.map(c=>btn(c, true)[1]).join('')}</td>`; };
   return `<section class="card stack">
     <div class="row between"><h2>Haftalık doluluk</h2><div class="chips">${D.branches.map(b=>`<button class="chip ${b.id===br?'on':''}" data-act="gridbr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div></div>
     <div class="daynav"><button class="btn sm" data-act="gridw" data-n="-7" aria-label="Önceki hafta">‹</button><div class="grow">${fdate(W)} – ${fdate(addDays(W,6))}${W===monday(today())?' · bu hafta':''}</div><button class="btn sm" data-act="gridw" data-n="7" aria-label="Sonraki hafta">›</button></div>
@@ -1533,7 +1537,7 @@ function printPlan(){
   const brId = ui.gridBranch || D.branches[0]?.id;
   const pages = D.branches.filter(b=>b.id===brId).map(b=>{ const C = D.classes.filter(c=>c.branch_id===b.id && c.active);
     if(!C.length) return '';
-    const cell = (w,t) => { const c = C.find(c=>c.weekday===w && c.time===t); if(!c) return '<td class="none">·</td>';
+    const one = c => {
       const n = occ(c.id, W), pk = periodLoad(c.id, W).n;
       const L = periodMembers(c.id, W).sort((a,b)=>a.first.localeCompare(b.first) || stName(a.sid).localeCompare(stName(b.sid),'tr'));
       const line = e => { const nm = esc(stName(e.sid)); const L = (cls, d) => `<div class="pl ${cls}">${nm} <i>${d}</i></div>`;
@@ -1542,7 +1546,9 @@ function printPlan(){
         if(e.guest) return L('', 'telafi/hızl.');
         const wn = e.k ? kurWeekNo(e.k, W) : ''; const ends = e.k && kurEnd(e.k) < endW;
         return L(ends?'end':'', `${e.k?e.k.seq+'.k ':''}${wn?wn+'.hf':''}${ends?' · bitiş '+fdate(kurEnd(e.k)):''}`); };
-      return `<td><div class="h${pk>=c.capacity?' full':''}"><span>${n} - ${pk}/${c.capacity}</span><span>${esc((usName(c.instructor_id)||'').split(' ')[0])}</span></div>${L.map(line).join('')||'<div class="none">boş</div>'}</td>`; };
+      return `<div class="cb"><div class="h${pk>=c.capacity?' full':''}"><span>${n} - ${pk}/${c.capacity}</span><span>${esc((usName(c.instructor_id)||'').split(' ')[0])}</span></div>${L.map(line).join('')||'<div class="none">boş</div>'}</div>`; };
+    const cell = (w,t) => { const cs = C.filter(c=>c.weekday===w && c.time===t); if(!cs.length) return '<td class="none">·</td>'; return `<td>${cs.map(one).join('')}</td>`; };   // aynı saatte birden fazla sınıf (iki eğitmen)
+
     return `<div class="pp"><h1>Boutich Akademi · ${esc(b.name)} · Aylık sınıf planı</h1>
       <div class="sub">${fdate(W)} – ${fdate(endW)} (4 hafta) · Hücre başı: bu hafta - dönem / kontenjan, eğitmen · "1.k 2.hf" = 1. kur, o hafta kurun 2. haftası · mavi = ileri tarihte başlayacak · turuncu = dönem içinde bitiyor · Yazdırma: ${fdate(today())}</div>
       <table><thead><tr><th class="s"></th>${GUN.slice(1).map(g=>`<th>${g}</th>`).join('')}</tr></thead>
