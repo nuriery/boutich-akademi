@@ -2289,11 +2289,11 @@ function vDm(){
   const late = f => f.due_date < T;
   const fuHead = (f, l) => `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b>${esc(l.name||l.ig_username||'İsimsiz')}</b>${l.ig_username?`<span class="small muted">@${esc(l.ig_username)}</span>`:''}${late(f)?`<span class="pill" style="background:var(--bad);color:#fff">${fdate(f.due_date)} · gecikti</span>`:''}</div>
         <div class="small muted">${l.ig_account?'Hesap: <b>'+esc(l.ig_account)+'</b>':''}${l.branch_id?' · '+esc(db.get('branches',l.branch_id)?.name||''):''}</div>`;
-  const fuBtns = f => `<button class="btn sm pri" data-act="dmfu" data-id="${f.id}" data-k="gonderildi">Yapıldı</button><button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button>`;
+  const fuBtns = f => `<button class="btn sm pri" data-act="dmfu" data-id="${f.id}" data-k="gonderildi">Yapıldı</button>${f.channel==='whatsapp'?`<button class="btn sm" data-act="dmaday" data-id="${f.lead_id}" data-fu="${f.id}">Terminli aday</button>`:''}<button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button>`;
   const lateStyle = f => late(f) ? 'border-left:4px solid var(--bad);padding-left:10px' : '';
   let body = '';
   if(M.tab==='ara') body = ara.length ? `<div class="list">${ara.map(l=>`<div class="item" style="align-items:flex-start;flex-wrap:wrap"><div class="grow stack" style="gap:4px;min-width:220px">${dmLeadInfo(l)}</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="dmreg" data-id="${l.id}">Kayıt oldu: sınıfa yaz</button><button class="btn sm" data-act="dmfail" data-id="${l.id}">Ulaşılamadı</button><button class="btn sm ghost" data-act="dmset" data-id="${l.id}" data-k="kaybedildi">Vazgeçti</button></div></div>`).join('')}</div>` : '<div class="empty">Aranacak kimse yok.</div>';
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="dmreg" data-id="${l.id}">Kayıt oldu: sınıfa yaz</button><button class="btn sm" data-act="dmaday" data-id="${l.id}">Terminli aday</button><button class="btn sm" data-act="dmfail" data-id="${l.id}">Ulaşılamadı</button><button class="btn sm ghost" data-act="dmset" data-id="${l.id}" data-k="kaybedildi">Vazgeçti</button></div></div>`).join('')}</div>` : '<div class="empty">Aranacak kimse yok.</div>';
   if(M.tab==='aramalar') body = calls.length ? `<div class="list">${calls.map(f=>{ const l = M.leads.find(x=>x.id===f.lead_id)||{}; const tel = dmTel(l.phone), wa = dmWa(l.phone, '');
       return `<div class="item" style="align-items:flex-start;flex-wrap:wrap;${lateStyle(f)}"><div class="grow stack" style="gap:6px;min-width:220px">${fuHead(f, l)}
         ${l.phone?`<div class="row" style="gap:6px;flex-wrap:wrap">${tel?`<a href="${tel}" class="btn sm" style="display:inline-flex">📞 ${esc(phoneFmt(l.phone))}</a>`:esc(l.phone)}${wa?`<a class="btn sm" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:'<div class="small muted">Telefon yok</div>'}
@@ -2319,6 +2319,20 @@ function vDm(){
   ${M.err?`<div class="card" style="color:var(--bad)">Liste yüklenemedi: ${esc(M.err)} <button class="btn sm" data-act="dmreload">Tekrar dene</button></div>`:''}
   <div class="row between" style="flex-wrap:wrap;gap:8px"><div class="chips" role="group">${tabs.map(([k,t])=>`<button class="chip ${M.tab===k?'on':''}" data-act="dmtab" data-k="${k}">${t}</button>`).join('')}</div><button class="btn sm ghost" data-act="dmreload">${M.busy?'Yükleniyor…':'Yenile'}</button></div>
   <section class="card">${body}</section>`;
+}
+// görüşme sonrası: kişi Adaylar'a "şu tarihte ara" terminiyle işlenir (22 Ara, Nurettin)
+function sheetDmAday(id, fuId){
+  const l = ui.dm.leads.find(x=>x.id===id) || {};
+  const sts = LEAD.filter(([k])=>!['yeni','kayit','vazgecti'].includes(k));
+  return () => `<div class="sheet-h"><h2>Terminli aday</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">${esc(l.name||l.ig_username||'')}${l.phone?' · '+esc(phoneFmt(l.phone)):''}</div>
+    <form class="stack" data-form="dmaday" data-id="${id}" data-fu="${fuId}">
+      <label class="f">Ne zaman tekrar aranacak<input id="dma-date" name="call_on" type="date" required value="${addDays(today(),3)}" min="${today()}"></label>
+      <label class="f">Durum<select id="dma-st" name="status">${sts.map(([k,t])=>`<option value="${k}" ${k==='arandi'?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="f">Görüşme notu<textarea id="dma-note" name="note" rows="3" placeholder="Örn. eşiyle konuşup dönecek, Çarşamba akşamı istiyor"></textarea></label>
+      <div class="small muted">Kişi Adaylar listesine bu tarihle eklenir ve o gün aranacaklar listesine düşer.</div>
+      <div class="row"><button class="btn pri" type="submit">Aday olarak kaydet</button></div>
+    </form>`;
 }
 function sheetDmFail(id){
   const l = ui.dm.leads.find(x=>x.id===id);
@@ -2399,6 +2413,7 @@ document.addEventListener('click', async e => {
     case 'dmreload': loadDm(); break;
     case 'dmset': if(!isAdmin()) break; if(await dmUpd('leads', id, {status:el.dataset.k, handled_by:ME.name})){ render(); toast(el.dataset.k==='kayit_oldu' ? 'Kayıt oldu olarak işaretlendi. Kaydını Kayıt bölümünden açmayı unutmayın.' : 'Vazgeçti olarak işaretlendi'); } break;
     case 'dmfail': if(!isAdmin()) break; open(sheetDmFail(id)); break;
+    case 'dmaday': if(!isAdmin()) break; open(sheetDmAday(id, el.dataset.fu||'')); break;
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
     case 'dmfu': if(!isAdmin()) break; if(await dmUpd('follow_ups', id, {status:el.dataset.k, sent_at: el.dataset.k==='gonderildi' ? new Date().toISOString() : null})){ render(); toast(el.dataset.k==='gonderildi'?'Yapıldı olarak işaretlendi':'Atlandı'); } break;
     case 'useraccess': { const u = db.get('users',id); const on = el.dataset.v==='1';
@@ -2614,6 +2629,15 @@ document.addEventListener('submit', async e => {
   try{
   if(kind==='dmfail'){ if(!isAdmin()) return; const next = fd.get('next'); if(!next){ toast('Tarih seçin'); return; }
     if(await dmUpd('leads', id, {status:'arandi_ulasilamadi', next_follow_up:next, handled_by:ME.name})){ close(); toast('Ulaşılamadı, '+fdate(next)+' tekrar aranacak'); } return; }
+  if(kind==='dmaday'){ if(!isAdmin()) return; const l = ui.dm.leads.find(x=>x.id===id); if(!l) return; const call_on = fd.get('call_on'); if(!call_on){ toast('Tarih seçin'); return; }
+    const note = (fd.get('note')||'').trim(); const st = fd.get('status') || 'arandi';
+    const notes = [note, 'Instagram DM'+(l.ig_username?' @'+l.ig_username:'')+(l.ig_account?' ('+l.ig_account+')':''), l.interest?'İstediği gün/saat: '+l.interest:'', l.summary||''].filter(Boolean).join('\n');
+    const same = l.phone ? D.leads.find(x=>ph10(x.phone)===ph10(l.phone) && ph10(l.phone).length===10 && !['kayit','vazgecti'].includes(x.status)) : null;
+    if(same) await db.upd('leads', same.id, {status:st, call_on, notes:[note, same.notes].filter(Boolean).join('\n')});
+    else await db.ins('leads', {name:l.name||'', phone:(l.phone||'').replace(/\s/g,''), branch_id:l.branch_id||null, interest:'temel', status:st, call_on, notes, source:'dm', created_at:today(), created_by:ME.id, image:null});
+    await dmUpd('leads', id, {status:'ilgileniyor', next_follow_up:call_on, handled_by:ME.name});
+    const fu = f.dataset.fu; if(fu) await dmUpd('follow_ups', fu, {status:'gonderildi', sent_at:new Date().toISOString()});
+    close(); toast(`Aday olarak kaydedildi, ${fdate(call_on)} aranacak`); return; }
   if(kind==='lead'){ if(!fd.get('phone') && !fd.get('name')){ toast('En azından telefon veya isim yazın'); return; } await saveLead(f); close(); toast('Aday kaydedildi'); }
   if(kind==='reg'){
     const d = ui.draft.reg; collectReg(f,d);
