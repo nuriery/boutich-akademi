@@ -972,17 +972,21 @@ async function readShareInbox(){
 }
 
 /* ---------- ÖĞRENCİLER ---------- */
+// ilk kurundaki yeni öğrenci (eski sistemden kuru yok, uygulamadaki 1. kuru) ve hiç ödeme yok. Devam edenlerden kapora beklenmez (22 Ara, Nurettin)
+const noDeposit = s => { const k = X.curKur[s.id]; if(!k || k.seq!==1 || (+s.prior_kurs||0)>0) return false; const r = db.get('registrations',k.registration_id); if(!r || r.status!=='aktif' || !(+r.price>0)) return false;
+  return !D.payments.some(p=>p.student_id===s.id && Number(p.amount)>0); };
 function vOgrenciler(){
   const q = norm(ui.stuQ); const f = ui.stuF || 'hepsi'; const br = ui.stuBr || '';
-  const okF = s => f==='hepsi' ? true : f==='aktif' ? !!X.curKur[s.id] : f==='borclu' ? X.balance(s.id)>0 : f==='bitti' ? !X.curKur[s.id] : true;
-  const S = D.students.filter(s=>(!q || norm(s.name+' '+s.phone).includes(q)) && (!br || s.branch_id===br) && okF(s)).sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+  const okF = s => f==='hepsi' ? true : f==='aktif' ? !!X.curKur[s.id] : f==='borclu' ? X.balance(s.id)>0 : f==='bitti' ? !X.curKur[s.id] : f==='kapora' ? noDeposit(s) : true;
+  const S = D.students.filter(s=>(!q || norm(s.name+' '+s.phone).includes(q)) && (!br || s.branch_id===br) && okF(s)).sort((a,b)=> f==='kapora' ? String(X.curKur[a.id].start_date).localeCompare(String(X.curKur[b.id].start_date)) : a.name.localeCompare(b.name,'tr'));
+  const nDep = D.students.filter(noDeposit).length;
   const chip = (k,t) => `<button class="chip ${f===k?'on':''}" data-act="stuf" data-k="${k}">${t}</button>`;
   return `
   <div class="row between"><h1>Öğrenciler</h1><button class="btn pri" data-act="newreg">+ Yeni kayıt</button></div>
   <input id="stu-q" type="search" aria-label="Öğrenci ara" placeholder="İsim veya telefon ara" value="${esc(ui.stuQ)}" data-input="stuq">
-  <div class="chips">${chip('hepsi','Tümü')}${chip('aktif','Devam eden')}${chip('borclu','Borçlu')}${chip('bitti','Kuru biten')}</div>
+  <div class="chips">${chip('hepsi','Tümü')}${chip('aktif','Devam eden')}${chip('borclu','Borçlu')}${chip('bitti','Kuru biten')}${chip('kapora',`Kapora yok (ilk kur)${nDep?' · '+nDep:''}`)}</div>
   <div class="chips"><button class="chip ${!br?'on':''}" data-act="stubr" data-id="">Tüm şubeler</button>${D.branches.map(b=>`<button class="chip ${br===b.id?'on':''}" data-act="stubr" data-id="${b.id}">${esc(b.name)}</button>`).join('')}</div>
-  <div class="small muted">${S.length} öğrenci. Öğrenciye dokunun: kurları, yoklaması ve ödemeleri açılır.</div>
+  <div class="small muted">${S.length} öğrenci. ${f==='kapora'?'İlk kurundaki yeni öğrenciler arasından hiç ödeme girilmemiş olanlar, başlangıç tarihine göre. Devam eden öğrencilerden kapora beklenmez.':'Öğrenciye dokunun: kurları, yoklaması ve ödemeleri açılır.'}</div>
   <section class="card">${S.length?`<div class="list">${S.map(studentRow).join('')}</div>`:`<div class="empty">Öğrenci bulunamadı.</div>`}</section>`;
 }
 function studentRow(s){
