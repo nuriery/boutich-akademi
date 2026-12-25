@@ -1078,6 +1078,9 @@ function sheetStudent(id){
   };
   fn._cls = true; return fn;
 }
+/* Instagram hesap adı değişiklikleri: bot eski adı yazsa da ekranda yeni ad (25 Ara) */
+const IG_RENAME = {boutichayranci:'boutich_dikis_atolyesi'};
+const igAcc = a => { const k = String(a||'').replace(/^@/,'').trim(); return IG_RENAME[k.toLowerCase()] || k; };
 function payRow(p){
   const st = p.method==='elden' ? (p.handed==='yok'?pill(usName(p.holder_id)+' elinde','warn'):p.handed==='teslim_edildi'?pill('Teslim edildi, onay bekliyor','acc'):pill('Kasada','ok')) : '';
   const fix = canFixPay(p);
@@ -2280,7 +2283,7 @@ function dmLeadInfo(l){
   const br = l.branch_id ? db.get('branches', l.branch_id)?.name : '';
   const tel = dmTel(l.phone);
   return `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b>${esc(l.name||l.ig_username||'İsimsiz')}</b>${l.ig_username?`<span class="small muted">@${esc(l.ig_username)}</span>`:''}${pill(...(DM_ST[l.status]||[l.status,'']))}</div>
-    <div class="small muted">${esc(dmWhen(l.created_at))}${l.ig_account?' · '+esc(l.ig_account):''}${br?' · '+esc(br):''}</div>
+    <div class="small muted">${esc(dmWhen(l.created_at))}${l.ig_account?' · '+esc(igAcc(l.ig_account)):''}${br?' · '+esc(br):''}</div>
     ${l.phone?`<div>${tel?`<a href="${tel}" class="btn sm" style="display:inline-flex">📞 ${esc(phoneFmt(l.phone))}</a>`:esc(l.phone)}</div>`:''}
     ${l.interest?`<div class="small"><b>İstediği gün/saat:</b> ${esc(l.interest)}</div>`:''}
     ${l.summary?`<div class="small">${esc(l.summary)}</div>`:''}
@@ -2297,7 +2300,7 @@ function vDm(){
   const tabs = [['ara',`Aranacak adaylar (${ara.length})`],['aramalar',`Aramalar (${calls.length})`],['mesajlar',`Mesajlar (${msgs.length})`],['hepsi',`Tümü (${M.leads.length})`]];
   const late = f => f.due_date < T;
   const fuHead = (f, l) => `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b>${esc(l.name||l.ig_username||'İsimsiz')}</b>${l.ig_username?`<span class="small muted">@${esc(l.ig_username)}</span>`:''}${late(f)?`<span class="pill" style="background:var(--bad);color:#fff">${fdate(f.due_date)} · gecikti</span>`:''}</div>
-        <div class="small muted">${l.ig_account?'Hesap: <b>'+esc(l.ig_account)+'</b>':''}${l.branch_id?' · '+esc(db.get('branches',l.branch_id)?.name||''):''}</div>`;
+        <div class="small muted">${l.ig_account?'Hesap: <b>'+esc(igAcc(l.ig_account))+'</b>':''}${l.branch_id?' · '+esc(db.get('branches',l.branch_id)?.name||''):''}</div>`;
   const fuBtns = f => `<button class="btn sm pri" data-act="dmfu" data-id="${f.id}" data-k="gonderildi">Yapıldı</button>${f.channel==='whatsapp'?`<button class="btn sm" data-act="dmaday" data-id="${f.lead_id}" data-fu="${f.id}">Terminli aday</button>`:''}<button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button>`;
   const lateStyle = f => late(f) ? 'border-left:4px solid var(--bad);padding-left:10px' : '';
   let body = '';
@@ -2314,7 +2317,7 @@ function vDm(){
       const ig = u ? `https://ig.me/m/${encodeURIComponent(u)}` : 'https://www.instagram.com/direct/inbox/';
       const cp = `onclick="try{navigator.clipboard.writeText(this.dataset.t)}catch(e){}" data-t="${esc(f.text||'')}"`;
       return `<div class="item" style="align-items:flex-start;flex-wrap:wrap;${lateStyle(f)}"><div class="grow stack" style="gap:6px;min-width:220px">${fuHead(f, l)}
-        ${l.ig_account?`<div class="small" style="background:#FFF4D6;padding:4px 8px;border-radius:6px">Bu hesaptan yazın: <b>${esc(l.ig_account)}</b></div>`:''}
+        ${l.ig_account?`<div class="small" style="background:#FFF4D6;padding:4px 8px;border-radius:6px">Bu hesaptan yazın: <b>${esc(igAcc(l.ig_account))}</b></div>`:''}
         <div style="white-space:pre-wrap;background:var(--bg2,#f4f1ea);padding:10px;border-radius:8px;font-size:17px;line-height:1.45">${esc(f.text||'')}</div>
         ${l.summary?`<div class="small"><b>Özet:</b> ${esc(l.summary)}</div>`:''}
         <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="dmcopy" data-id="${f.id}">Kopyala</button><a class="btn sm pri" href="${ig}" target="_blank" rel="noopener" ${cp}>Kopyala + Instagram'da aç</a>${u?'':'<span class="small muted">kullanıcı adı yok, gelen kutusunda arayın</span>'}</div>
@@ -2640,7 +2643,7 @@ document.addEventListener('submit', async e => {
     if(await dmUpd('leads', id, {status:'arandi_ulasilamadi', next_follow_up:next, handled_by:ME.name})){ close(); toast('Ulaşılamadı, '+fdate(next)+' tekrar aranacak'); } return; }
   if(kind==='dmaday'){ if(!isAdmin()) return; const l = ui.dm.leads.find(x=>x.id===id); if(!l) return; const call_on = fd.get('call_on'); if(!call_on){ toast('Tarih seçin'); return; }
     const note = (fd.get('note')||'').trim(); const st = fd.get('status') || 'arandi';
-    const notes = [note, 'Instagram DM'+(l.ig_username?' @'+l.ig_username:'')+(l.ig_account?' ('+l.ig_account+')':''), l.interest?'İstediği gün/saat: '+l.interest:'', l.summary||''].filter(Boolean).join('\n');
+    const notes = [note, 'Instagram DM'+(l.ig_username?' @'+l.ig_username:'')+(l.ig_account?' ('+igAcc(l.ig_account)+')':''), l.interest?'İstediği gün/saat: '+l.interest:'', l.summary||''].filter(Boolean).join('\n');
     const same = l.phone ? D.leads.find(x=>ph10(x.phone)===ph10(l.phone) && ph10(l.phone).length===10 && !['kayit','vazgecti'].includes(x.status)) : null;
     if(same) await db.upd('leads', same.id, {status:st, call_on, notes:[note, same.notes].filter(Boolean).join('\n')});
     else await db.ins('leads', {name:l.name||'', phone:(l.phone||'').replace(/\s/g,''), branch_id:l.branch_id||null, interest:'temel', status:st, call_on, notes, source:'dm', created_at:today(), created_by:ME.id, image:null});
