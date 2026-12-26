@@ -791,11 +791,11 @@ async function loadDm(){
   if(DEMO){ if(!M.loaded){ const x = dmDemo(); M.leads = x.leads; M.fus = x.fus; M.loaded = true; } return; }
   if(M.busy) return M.busy;
   M.busy = (async()=>{ try{
-    // takip edilenlerin hepsi + son yazışmalar (yazışma sayısı hızla arttığı için ayrı çekilir)
-    const [a, r, b] = await Promise.all([dmq('leads').select('*').or('phone.not.is.null,handled_by.not.is.null,status.eq.aranacak').order('created_at',{ascending:false}).limit(1000),
-      dmq('leads').select('*').order('created_at',{ascending:false}).limit(300), dmq('follow_ups').select('*').eq('status','taslak').lte('due_date',today()).order('due_date').limit(500)]);
-    const er = a.error||r.error||b.error; if(er) throw er;
-    const m = new Map([...a.data, ...r.data].map(l=>[l.id,l])); const miss = [...new Set(b.data.map(f=>f.lead_id))].filter(x=>x && !m.has(x)).slice(0,150);
+    // sadece telefon bırakan ya da takip edilenler; yalnızca yazışanlar ekranda gösterilmez (26 Ara, Nurettin)
+    const [a, b] = await Promise.all([dmq('leads').select('*').or('phone.not.is.null,handled_by.not.is.null,status.eq.aranacak').order('created_at',{ascending:false}).limit(1000),
+      dmq('follow_ups').select('*').eq('status','taslak').lte('due_date',today()).order('due_date').limit(500)]);
+    const er = a.error||b.error; if(er) throw er;
+    const m = new Map(a.data.map(l=>[l.id,l])); const miss = [...new Set(b.data.map(f=>f.lead_id))].filter(x=>x && !m.has(x)).slice(0,150);
     if(miss.length){ const c = await dmq('leads').select('*').in('id', miss); if(c.error) throw c.error; c.data.forEach(l=>m.set(l.id,l)); }
     M.leads = [...m.values()]; M.fus = b.data; M.loaded = true; M.err = '';
   }catch(e){ console.error(e); M.err = e.message||'bağlantı sorunu'; } M.busy = false; })();
@@ -888,12 +888,12 @@ function vAdaylar(){
   if(!ui.dm) setTimeout(refreshDm);
   const M = ui.dm||{leads:[],fus:[]}, P = people(), q = norm(ui.adQ||''), qd = String(ui.adQ||'').replace(/\D/g,'');
   const by = s => P.filter(x=>x.state===s); const newest = (a,b)=>b.at.localeCompare(a.at);
-  const L = {ara:callsNow(), ileri:by('ileri').sort((a,b)=>a.due.localeCompare(b.due)), kayit:by('kayit').sort(newest), vazgecti:by('vazgecti').sort(newest), yazisma:by('yazisma').sort(newest)};
+  const L = {ara:callsNow(), ileri:by('ileri').sort((a,b)=>a.due.localeCompare(b.due)), kayit:by('kayit').sort(newest), vazgecti:by('vazgecti').sort(newest)};
   const msgs = M.fus.filter(f=>f.status==='taslak' && f.channel!=='whatsapp' && f.due_date && f.due_date<=today() && !DM_DONE[M.leads.find(l=>l.id===f.lead_id)?.status]);
-  const tabs = [['ara','Bugün aranacak',L.ara.length],['ileri','İleri tarihli',L.ileri.length],['mesaj',"Instagram'dan yazılacak",msgs.length],['kayit','Kayıt olan',L.kayit.length],['vazgecti','Vazgeçen',L.vazgecti.length],['yazisma','DM yazışmaları',L.yazisma.length]];
+  const tabs = [['ara','Bugün aranacak',L.ara.length],['ileri','İleri tarihli',L.ileri.length],['mesaj',"Instagram'dan yazılacak",msgs.length],['kayit','Kayıt olan',L.kayit.length],['vazgecti','Vazgeçen',L.vazgecti.length]];
   const t = tabs.some(x=>x[0]===ui.adTab) ? ui.adTab : 'ara'; const max = ui.adMax||60;
-  const list = q ? P.filter(x=>norm([x.name,x.dm?.ig_username,x.dm?.name].join(' ')).includes(q) || (qd.length>=3 && ph10(x.phone).includes(qd.replace(/^0/,'')))) : L[t];
-  const none = {ara:'Bugün aranacak kimse yok.', ileri:'İleri tarihe bırakılan kimse yok.', kayit:'Henüz kayıt olan aday yok.', vazgecti:'Vazgeçen yok.', yazisma:"Telefon bırakmadan yazışan kimse yok."};
+  const list = q ? P.filter(x=>x.state!=='yazisma' && norm([x.name,x.dm?.ig_username,x.dm?.name].join(' ')).includes(q) || (x.state!=='yazisma' && qd.length>=3 && ph10(x.phone).includes(qd.replace(/^0/,'')))) : L[t];
+  const none = {ara:'Bugün aranacak kimse yok.', ileri:'İleri tarihe bırakılan kimse yok.', kayit:'Henüz kayıt olan aday yok.', vazgecti:'Vazgeçen yok.'};
   const body = !q && t==='mesaj' ? (msgs.length ? `<div class="list">${msgs.map(msgCard).join('')}</div>` : '<div class="empty">Bugün Instagram\'dan yazılacak mesaj yok.</div>')
     : list.length ? `<div class="list">${list.slice(0,max).map(personCard).join('')}</div>${list.length>max?`<div class="row"><button class="btn sm" data-act="admore">Daha fazla göster (${list.length-max})</button></div>`:''}` : `<div class="empty">${q?'Bu isim ya da telefonla kimse bulunamadı.':none[t]}</div>`;
   return `
