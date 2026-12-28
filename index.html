@@ -1227,13 +1227,13 @@ function lessonDays(k){   // bu kaydın aynı sınıftaki ders günleri; bizden 
   return out.sort(); }
 function calLink(k){ const c = db.get('classes',k.class_id), L = lessonDays(k); const f = d => d.replace(/-/g,''); const skip = []; let n = 0;
   for(let d=L[0]; d<=L[L.length-1]; d=addDays(d,7)){ n++; if(!L.includes(d)) skip.push(f(d)); }
-  const q = new URLSearchParams({d:f(L[0]), t:c.time.replace(':',''), n, b:norm(brName(c.branch_id)).toLowerCase()}); if(skip.length) q.set('x',skip.join('.')); if(noDeposit(db.get('students',k.student_id))) q.set('k','1');   // k: sayfada IBAN kopyalama düğmeleri çıksın
+  const q = new URLSearchParams({d:f(L[0]), t:c.time.replace(':',''), n, b:norm(brName(c.branch_id)).toLowerCase()}); if(skip.length) q.set('x',skip.join('.'));
   return new URL('takvim/?'+q, location.href.split(/[?#]/)[0]).href; }
 function regMsg(s, zor){ const k = regMsgKur(s); if(!k) return ''; const c = db.get('classes',k.class_id), b = db.get('branches',c.branch_id), K = kapSet(); const [,mo,dd] = k.start_date.split('-');
   return [`Merhaba ${hitap(s.name, zor)},`,
     `${LEVEL[c.level]} Seviye Dikiş Kursu kaydınız ${+dd} ${AYLAR_TR[+mo-1]} ${GUN[c.weekday]} günü saat ${c.time} için alınmıştır.`,
-    `Şube: ${b?.name||''}`, b?.map_url ? `Konum: ${b.map_url}` : null, `Derslerinizi Google Takvim'e ekleyin: ${calLink(k)}`,
-    ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`, K.iban, K.holder] : []),
+    `Şube: ${b?.name||''}`, b?.map_url ? `Konum: ${b.map_url}` : null, '', `Derslerinizi Google Takvim'e ekleyin: ${calLink(k)}`,
+    ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`, K.iban, K.holder, `IBAN'ı ve şirket adını kopyalayın: ${new URL('iban/', location.href.split(/[?#]/)[0]).href}`] : []),
     '', 'İyi günler.'].filter(x=>x!==null).join('\n'); }
 function sheetRegMsg(id){
   return () => { const s = db.get('students',id), k = regMsgKur(s); if(!k) return `<div class="sheet-h"><h2>Kayıt mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div><div class="empty">Bu mesaj yalnızca ilk kurundaki yeni öğrenci için.</div>`;

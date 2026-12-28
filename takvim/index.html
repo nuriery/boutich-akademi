@@ -19,13 +19,8 @@ p{margin:0 0 12px;color:#5E6A62}
 ul{list-style:none;margin:16px 0 24px;padding:4px 16px;background:#fff;border:1px solid #D9DDD5;border-radius:12px}
 li{padding:10px 0;border-bottom:1px solid #E9ECE6}
 li:last-child{border:0}
-a.b,button.b{display:block;text-align:center;padding:14px;margin:0 0 10px;border-radius:12px;font-weight:600;text-decoration:none;border:1px solid #115231;color:#115231}
-a.p,button.p{background:#115231;color:#fff}
-button.b{width:100%;font:inherit;font-weight:600;margin:10px 0 0;cursor:pointer}
-h2{font-size:1.15rem;margin:28px 0 10px}
-.c{background:#fff;border:1px solid #D9DDD5;border-radius:12px;padding:14px 16px;margin:0 0 10px}
-.c small{display:block;color:#5E6A62}
-.c b{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+a.b{display:block;text-align:center;padding:14px;margin:0 0 10px;border-radius:12px;font-weight:600;text-decoration:none;border:1px solid #115231;color:#115231}
+a.p{background:#115231;color:#fff}
 </style>
 </head>
 <body>
@@ -38,15 +33,10 @@ h2{font-size:1.15rem;margin:28px 0 10px}
     <a class="b p" id="g">Google Takvim'e ekle</a>
     <a class="b" id="i" download="boutich-dersleri.ics">iPhone Takvimi'ne ekle</a>
     <p id="n" hidden></p>
-    <section id="k" hidden>
-      <h2 id="kt"></h2>
-      <div class="c"><small>IBAN</small><b id="ib"></b><button class="b p" data-c="iban">IBAN'ı kopyala</button></div>
-      <div class="c"><small>Şirket adı</small><b id="ho"></b><button class="b p" data-c="holder">Şirket adını kopyala</button></div>
-    </section>
   </div>
 </main>
 <script>
-// Kayıt mesajındaki bağlantı: ?d=ilk ders (YYYYAAGG) &t=saat (SSDD) &n=hafta sayısı &b=şube &x=ders olmayan günler (nokta ile) &k=1 kapora bilgisi göster
+// Kayıt mesajındaki bağlantı: ?d=ilk ders (YYYYAAGG) &t=saat (SSDD) &n=hafta sayısı &b=şube &x=ders olmayan günler (nokta ile)
 (() => {
   const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
   const d = q.get('d')||'', t = q.get('t')||'', n = +q.get('n'), sube = (q.get('b')||'').slice(0,40), b = {incek:'İncek', ayranci:'Ayrancı', batikent:'Batıkent'}[sube] || sube, skip = (q.get('x')||'').split('.').filter(x=>/^\d{8}$/.test(x));
@@ -66,16 +56,6 @@ h2{font-size:1.15rem;margin:28px 0 10px}
   $('i').href = URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));
   if(!/iPhone|iPad|iPod/.test(navigator.userAgent)) $('i').textContent = 'Diğer takvimlere ekle (.ics)';
   $('ok').hidden = false;
-  // IBAN adresten okunmaz: bağlantıyı değiştiren biri başka hesap gösteremesin. Ayarlar'daki kayıt gelmezse bölüm hiç çıkmaz.
-  if(q.get('k')!=='1') return;
-  const C = {"supabaseUrl": "https://jtkuvglheqraclvgblhf.supabase.co", "supabaseKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0a3V2Z2xoZXFyYWNsdmdibGhmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NjQ2MjIsImV4cCI6MjExMTU0MDYyMn0.zE6-x37krblzdzOxiFlYSMFpbCCoYKV-v9mY1WS5b8c"};
-  fetch(C.supabaseUrl+'/rest/v1/rpc/kapora_bilgi', {method:'POST', headers:{apikey:C.supabaseKey, Authorization:'Bearer '+C.supabaseKey, 'Content-Type':'application/json'}, body:'{}'}).then(r=>r.ok ? r.json() : null).then(K=>{
-    if(!K || !K.iban) return;
-    $('kt').textContent = `Kapora: ${(+K.amount||0).toLocaleString('tr-TR')} TL`; $('ib').textContent = K.iban; $('ho').textContent = K.holder||''; if(!K.holder) $('ho').parentNode.hidden = true;
-    const val = {iban:K.iban.replace(/\s/g,''), holder:K.holder||''};
-    for(const x of document.querySelectorAll('[data-c]')) x.onclick = async () => { const t = x.textContent; try{ await navigator.clipboard.writeText(val[x.dataset.c]); x.textContent = 'Kopyalandı ✓'; }catch(_){ x.textContent = 'Yukarıdaki yazıya basılı tutup kopyalayın'; } setTimeout(()=>{ x.textContent = t; }, 2000); };
-    $('k').hidden = false;
-  }).catch(()=>{});
 })();
 </script>
 </body>
