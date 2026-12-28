@@ -311,9 +311,9 @@ function fail(e){ console.error(e); toast('Kaydedilemedi: ' + (e.message||'bağl
 function seed(){
   const T0 = today();
   D = Object.fromEntries(TABLES.map(t=>[t,[]]));
-  const B = [['b1','Ayrancı'],['b2','İncek'],['b3','Batıkent']].map(([id,name])=>({id,name}));
+  const B = [['b1','Ayrancı'],['b2','İncek'],['b3','Batıkent']].map(([id,name])=>({id,name,map_url:'https://maps.example.com/'+id}));
   D.branches = B;
-  D.settings = [JSON.parse(JSON.stringify(DEFAULT_SETTINGS))];
+  D.settings = [{...JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), deposit:{amount:1000, iban:'TR00 0000 0000 0000 0000 0000 00', holder:'Örnek Şirket'}}];
   D.users = [
     {id:'u1',name:'Nurettin',role:'admin',phone:'',active:true},
     {id:'u2',name:'Mustafa',role:'staff',phone:'',active:true},
@@ -891,14 +891,14 @@ function personCard(x){
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b>${esc(x.name)}</b>${dm?.ig_username && !x.name.startsWith('@')?`<span class="small muted">@${esc(dm.ig_username)}</span>`:''}${stPill(x)}${x.src?`<span class="pill">${esc(SRC[x.src]||x.src)}</span>`:''}</div>
     <div class="small muted">${[x.branch_id && brName(x.branch_id), p?.interest && p.interest!=='temel' && LEVEL[p.interest], 'eklenme '+fdate(x.at.slice(0,10))].filter(Boolean).map(esc).join(' · ')}</div>
     ${dueText(x)?`<div class="small"><b>Aranacak:</b> ${dueText(x)}</div>`:''}
-    ${x.phone?`<div class="row" style="gap:6px;flex-wrap:wrap">${tel?`<a href="${tel}" class="btn sm">📞 ${esc(phoneFmt(x.phone))}</a>`:esc(x.phone)}${wa?`<a class="btn sm" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:''}
+    ${x.phone?`<div class="row" style="gap:6px;flex-wrap:wrap">${tel?`<a href="${tel}" class="btn sm">📞 ${esc(phoneFmt(x.phone))}</a>`:esc(x.phone)}</div>`:''}
     ${p?.notes?`<div class="small" style="white-space:pre-wrap">${esc(p.notes.length>240 ? p.notes.slice(0,240)+'…' : p.notes)}</div>`:''}
     ${dm && !(p?.notes||'').includes(dm.summary||'\0')?`${dm.interest?`<div class="small"><b>İstediği gün/saat:</b> ${esc(dm.interest)}</div>`:''}${dm.summary?`<div class="small"><b>Yazışma özeti:</b> ${esc(dm.summary)}</div>`:''}`:''}
     ${wfu.map(f=>`<div class="small" style="white-space:pre-wrap;background:var(--surface2);padding:8px;border-radius:8px">${esc(f.text||'')}</div>`).join('')}
     ${dm?.handled_by?`<div class="small muted">İlgilenen: ${esc(dm.handled_by)}</div>`:''}
     ${x.stu ? (x.state==='kayit' ? `<div class="small">Öğrenci: <b>${esc(x.stu.name)}</b>${cls?' · '+esc(clsLabel(cls)):''}</div>` : `<div class="small" style="color:var(--accent)">Bu numara öğrencilerde kayıtlı: <b>${esc(x.stu.name)}</b></div>`) : ''}
     <div class="row" style="gap:6px;flex-wrap:wrap">${open ? b('preg','Kayıt oldu','pri')+b('pagain','Tekrar ara')+b('pfail','Ulaşılamadı')+b('pquit','Vazgeçti','ghost') : x.state==='vazgecti' ? b('pagain','Yeniden takibe al') : (x.stu ? `<button class="btn sm" data-act="student" data-id="${x.stu.id}">Öğrenciyi aç</button>` : b('plink','Öğrenciyi seç')) + (x.stu && D.registrations.some(r=>r.student_id===x.stu.id && r.status==='aktif') ? '' : b('pagain','Yeniden takibe al'))}
-      ${x.state!=='kayit' && x.phone ? b('pcard','Rehbere ekle') : ''}${p && x.state!=='kayit' ? `<button class="btn sm ghost" data-act="lead" data-id="${p.id}">Düzenle</button>`:''}</div>
+      ${x.state!=='kayit' && x.phone ? b('pcard','Rehbere ekle') : ''}${x.state==='kayit' && x.stu && regMsgKur(x.stu) ? `<button class="btn sm pri" data-act="regmsg" data-id="${x.stu.id}">WhatsApp'tan mesaj at</button>` : wa ? `<a class="btn sm" href="${esc(wa+'?text='+encodeURIComponent(selam(x.name)))}" target="_blank" rel="noopener">WhatsApp'tan mesaj at</a>` : ''}${p && x.state!=='kayit' ? `<button class="btn sm ghost" data-act="lead" data-id="${p.id}">Düzenle</button>`:''}</div>
   </div></div>`;
 }
 function msgCard(f){
@@ -1204,6 +1204,52 @@ async function readShareInbox(){
   }catch(e){ console.error(e); ui.shareRaw = 'Hata: '+e.message; open(sheetShared([])); return null; }
 }
 
+/* ---------- KAYIT MESAJI: ilk kurundaki yeni öğrenciye WhatsApp'tan gidecek hazır metin (28 Ara, Nurettin) ---------- */
+// Yalnızca belirgin adlar. İki cinsiyette de kullanılan (Deniz, Evren, Bilge...) ya da listede olmayan adda "Sayın Ad Soyad" yazılır.
+const AD_K = 'Ahu Ahsen Alev Aleyna Aliye Arzu Arzum Asiye Aslı Aslıhan Asena Asuman Aybike Aybüke Ayça Ayçin Ayda Ayfer Ayla Aylin Aynur Ayperi Aysel Aysen Ayşen Aysun Aysu Ayşe Ayşegül Ayşenur Ayşin Ayten Ayyüce Azize Azra Bade Bahar Banu Başak Bedriye Begüm Behice Belgin Belinay Belma Bengisu Bengü Beren Berna Berrak Berrin Beste Betül Beyza Beyzanur Bilgesu Binnaz Binnur Birgül Birsen Buket Burcu Buse Büşra Cansu Cemile Ceren Ceyda Ceylan Çağla Çiçek Çiğdem Damla Defne Demet Didem Dilan Dilara Dilay Dilek Dilşad Döndü Duru Duygu Ebru Ece Ecem Ecrin Eda Edanur Edibe Ela Elanur Elif Elifnur Elmas Emel Emine Emriye Esin Esma Esmanur Esra Eylül Ezgi Fadime Fahriye Fatıma Fatma Fatmagül Fatmanur Fatoş Feray Feride Feriha Feyza Fidan Figen Filiz Firdevs Fulya Funda Füsun Gamze Gaye Gizem Gonca Gökben Gönül Gözde Gül Gülay Gülbahar Gülben Gülcan Gülçin Gülden Gülen Güler Gülfer Gülhan Gülin Gülizar Gülnaz Gülnur Gülperi Gülsen Gülseren Gülsüm Gülşah Gülşen Gülten Güzide Habibe Hacer Hafize Hale Halenur Halide Halime Hamide Handan Hande Hanife Hatice Havva Hayriye Hazal Hediye Helin Hilal Huriye Hülya Hümeyra Hümra Hürrem Hürriyet Iraz Işıl İclal İlayda İlknur İnci İpek İrem Jale Jülide Kadriye Kevser Kezban Kıymet Kübra Lale Lamia Latife Leman Lerzan Leyla Lina Makbule Mediha Mehtap Melahat Melda Melek Melike Melis Melisa Meltem Menekşe Meral Merve Meryem Mihriban Mine Miray Mualla Mukaddes Münevver Münire Munise Müberra Müge Mürüvvet Müjde Müjgan Müşerref Müzeyyen Naciye Nagihan Nalan Narin Naz Nazan Nazife Nazlı Nazlıcan Nazmiye Nebahat Necla Nefise Nehir Nergis Neriman Nermin Neslihan Neslişah Nesrin Neşe Nevin Nevra Nezahat Nezaket Nezihe Nida Nigar Nihal Nihan Nil Nilay Nilgün Nilsu Nilüfer Nimet Nisa Nisanur Nur Nuran Nuray Nurcan Nurdan Nurefşan Nurgül Nurhayat Nuriye Nursel Nursen Nurşen Nurten Nükhet Nuket Oya Özge Özlem Özlenen Pakize Pelin Pelinsu Perihan Petek Pınar Piraye Rabia Rahime Rana Raziye Refika Remziye Reyhan Rukiye Rümeysa Rüya Saadet Sabiha Sabriye Safiye Saime Sakine Saliha Sanem Seçil Seda Sedef Seher Selda Selen Selin Selma Selvi Sema Semiha Semra Sena Senem Sennur Serap Seray Serpil Sevda Sevgi Sevgül Sevil Sevilay Sevim Sevinç Sezen Sıdıka Sıla Sibel Simay Simge Sinem Songül Suna Sultan Suzan Süheyla Sümeyra Sümeyye Şadiye Şahika Şebnem Şefika Şehnaz Şenay Şengül Şeniz Şennur Şermin Şerife Şeyda Şeyma Şirin Şule Şükran Şükriye Şükufe Tansu Tazegül Tuana Tuba Tuğba Tuğçe Tülay Tülin Türkan Ümmügülsüm Ümmühan Ümran Vahide Vesile Vildan Yasemin Yelda Yeliz Yeşim Yıldız Yonca Yurdagül Zahide Zehra Zeliha Zerrin Zeynep Zeynepnur Zübeyde Zühal Zühre Zülfiye Züleyha';
+const AD_E = 'Abdullah Abdülkadir Abdurrahman Adem Adil Adnan Ahmet Akif Alp Alper Alperen Ali Alican Altan Anıl Arda Arif Atakan Atilla Aydın Ayhan Aykut Aytaç Aytekin Aziz Bahadır Baki Barış Barkın Batuhan Baran Bayram Bekir Berat Berk Berkay Berke Bilal Bilgehan Birol Bora Buğra Bulut Bülent Burak Burhan Can Caner Cafer Celal Cem Cemal Cemil Cengiz Cenk Ceyhun Coşkun Cüneyt Çağatay Çağdaş Çetin Davut Doğan Doğukan Durmuş Dursun Efe Ekrem Emin Emir Emrah Emre Enes Engin Enver Ercan Erdal Erdem Erdoğan Eren Erhan Erkan Erkin Erol Ersin Ertan Ertuğrul Eyüp Fahri Faruk Fatih Fehmi Ferdi Ferhat Ferit Fevzi Fikret Fuat Furkan Galip Gökay Gökhan Gökmen Güven Hakan Haldun Halil Halit Haluk Hamit Hamza Harun Hasan Haydar Hayri Hüseyin Hüsnü İbrahim İdris İhsan İlhan İlker İlyas İrfan İskender İsmail Kaan Kadir Kağan Kamil Kazım Kemal Kenan Kerem Kerim Koray Kürşat Levent Mahir Mahmut Mehmet Melih Mert Mesut Metehan Metin Mevlüt Mithat Murat Musa Mustafa Mücahit Müjdat Münir Mustafacan Naci Nail Necati Necdet Necmettin Nedim Nihat Numan Nuri Nurettin Nurullah Oğuz Oğuzhan Okan Oktay Onat Onur Onurcan Orçun Orhan Osman Ozan Ömer Önder Özcan Özkan Polat Rafet Ragıp Ramazan Raşit Recep Remzi Rıdvan Rıfat Rıza Sabri Sadık Sait Salih Salim Sami Samet Savaş Sedat Sefa Selahattin Selami Selçuk Selim Semih Serdar Serhan Serhat Serkan Sertaç Sezai Sinan Suat Süleyman Şaban Şahin Şakir Şener Şenol Şerif Şükrü Taha Tahir Taner Tarık Tayfun Tayyip Temel Tevfik Timur Tolga Tuncay Tunç Turan Turgay Turgut Turhan Tufan Ulaş Utku Vedat Veli Veysel Volkan Yakup Yasin Yavuz Yiğit Yunus Yusuf Zafer Zeki Ziya';
+const AD_CINS = (()=>{ const m = {}; for(const [l,g] of [[AD_K,'k'],[AD_E,'e']]) for(const a of l.split(' ')){ const n = norm(a); m[n] = m[n] && m[n]!==g ? '' : g; } return m; })();
+const adCins = a => AD_CINS[norm(a)] || '';
+const adDuz = s => String(s||'').replace(/\s*[,(].*$/,'').trim().split(/\s+/).filter(Boolean).map(w=>w.split('-').map(x=>x.slice(0,1).toLocaleUpperCase('tr-TR')+x.slice(1).toLocaleLowerCase('tr-TR')).join('-'));
+function hitap(name, zor){   // zor: gönderenin elle seçtiği hitap (k / e / s)
+  const P = adDuz(name); if(!P.length) return ''; const g = zor || adCins(P[0]) || 's'; if(g==='s') return 'Sayın '+P.join(' ');
+  const n = P.length>2 && adCins(P[1])===adCins(P[0]) && adCins(P[0]) ? P[0]+' '+P[1] : P[0];   // "Ayşe Nur Kaya" iki adıyla, "Ayşe Yılmaz Kaya" tek adıyla
+  return n+(g==='k'?' Hanım':' Bey'); }
+// sınıfa yazılmamış adaya yalnızca hitap: kullanıcı adı ya da işaretli adlarda isim yazılmaz
+const selam = name => { const P = adDuz(name==='İsimsiz aday' ? '' : name); return P.length && P.every(w=>/^\p{L}[\p{L}.'’-]*$/u.test(w)) ? `Merhaba ${hitap(name)}, ` : 'Merhaba, '; };
+const KAPORA0 = {amount:1000, iban:'', holder:''};
+const kapSet = () => ({...KAPORA0, ...(SET().deposit||{})});
+// ilk kurundaki yeni öğrenci: kaporası bekleniyor ya da dersi henüz başlamadı. Kuruna devam edene çıkmaz.
+const regMsgKur = s => { const k = s && X.curKur[s.id]; if(!k || k.seq!==1 || (+s.prior_kurs||0)>0) return null; const r = db.get('registrations',k.registration_id);
+  return r && r.status==='aktif' && (noDeposit(s) || k.start_date>=today()) ? k : null; };
+function lessonDays(k){   // bu kaydın aynı sınıftaki ders günleri; bizden iptal edilen günler atlanır
+  const out = []; for(const q of regKurs(k.registration_id).filter(q=>q.class_id===k.class_id && q.status==='aktif')) for(let d=q.start_date, n=0, i=0; n<DERS_PER_KUR && i<20; i++, d=addDays(d,7)) if(!cancelOf(q.class_id,d) && !out.includes(d)){ out.push(d); n++; }
+  return out.sort(); }
+function calLink(k){ const c = db.get('classes',k.class_id), L = lessonDays(k); const f = d => d.replace(/-/g,''); const skip = []; let n = 0;
+  for(let d=L[0]; d<=L[L.length-1]; d=addDays(d,7)){ n++; if(!L.includes(d)) skip.push(f(d)); }
+  const q = new URLSearchParams({d:f(L[0]), t:c.time.replace(':',''), n, b:norm(brName(c.branch_id)).toLowerCase()}); if(skip.length) q.set('x',skip.join('.'));
+  return new URL('takvim/?'+q, location.href.split(/[?#]/)[0]).href; }
+function regMsg(s, zor){ const k = regMsgKur(s); if(!k) return ''; const c = db.get('classes',k.class_id), b = db.get('branches',c.branch_id), K = kapSet(); const [,mo,dd] = k.start_date.split('-');
+  return [`Merhaba ${hitap(s.name, zor)},`,
+    `${LEVEL[c.level]} Seviye Dikiş Kursu kaydınız ${+dd} ${AYLAR_TR[+mo-1]} ${GUN[c.weekday]} günü saat ${c.time} için alınmıştır.`,
+    `Şube: ${b?.name||''}`, b?.map_url ? `Konum: ${b.map_url}` : null, `Derslerinizi Google Takvim'e ekleyin: ${calLink(k)}`,
+    ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`, K.iban, K.holder] : []),
+    '', 'İyi günler.'].filter(x=>x!==null).join('\n'); }
+function sheetRegMsg(id){
+  return () => { const s = db.get('students',id), k = regMsgKur(s); if(!k) return `<div class="sheet-h"><h2>Kayıt mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div><div class="empty">Bu mesaj yalnızca ilk kurundaki yeni öğrenci için.</div>`;
+    const z = ui.draft.hitap || adCins(adDuz(s.name)[0]||'') || 's', t = regMsg(s, z), wa = waLink(s.phone), nd = noDeposit(s), K = kapSet(), b = db.get('branches', db.get('classes',k.class_id).branch_id); const noIban = nd && !K.iban;
+    return `<div class="sheet-h"><h2>Kayıt mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">${esc(s.name)} · ${esc(phoneFmt(s.phone)||'telefon yok')}</div>
+    <div class="chips" role="group" aria-label="Hitap">${[['k','Hanım'],['e','Bey'],['s','Sayın']].map(([v,x])=>`<button class="chip ${z===v?'on':''}" aria-pressed="${z===v}" data-act="hitap" data-v="${v}">${x}</button>`).join('')}</div>
+    <div class="card" id="regmsg" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</div>
+    ${nd?'':'<div class="hint">Ödemesi girildiği için mesajda kapora kısmı yok.</div>'}
+    ${noIban?`<div class="hint" style="background:var(--bad-soft);color:var(--bad)">Kapora IBAN'ı girilmemiş. ${isBoss()?'Ayarlar ekranından yazın.':'Yöneticinin Ayarlar ekranından yazması gerekiyor.'}</div>`:''}
+    ${b?.map_url?'':`<div class="hint">${esc(b?.name||'Şube')} için konum bağlantısı girilmemiş, mesajda konum satırı çıkmaz.</div>`}
+    ${wa?'':'<div class="hint" style="background:var(--warn-soft)">Telefon numarası eksik ya da hatalı. Düzeltin ya da metni kopyalayın.</div>'}
+    ${noIban?'':`<div class="row" style="gap:8px;flex-wrap:wrap">${wa?`<a class="btn pri" target="_blank" rel="noopener" href="${esc(wa+'?text='+encodeURIComponent(t))}">WhatsApp'ta aç</a>`:''}<button class="btn" data-act="regmsgcopy" data-id="${id}">Metni kopyala</button></div>
+    <div class="small muted">Sohbet mesaj yazılı olarak açılır, göndermek için WhatsApp'ta gönder düğmesine basın.</div>`}`; };
+}
+
 /* ---------- ÖĞRENCİLER ---------- */
 // ilk kurundaki yeni öğrenci (eski sistemden kuru yok, uygulamadaki 1. kuru) ve hiç ödeme yok. Devam edenlerden kapora beklenmez (22 Ara, Nurettin)
 const noDeposit = s => { const k = X.curKur[s.id]; if(!k || k.seq!==1 || (+s.prior_kurs||0)>0) return false; const r = db.get('registrations',k.registration_id); if(!r || r.status!=='aktif' || !(+r.price>0)) return false;
@@ -1289,11 +1335,11 @@ function sheetStudent(id){
     <div class="sheet-h"><h2>${esc(s.name)}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="row small muted num">${esc(phoneFmt(s.phone))} · ${esc(brName(s.branch_id))}${s.payer_names?` · Havale adı: ${esc(s.payer_names)}`:''}</div>
     ${s.notes?`<div class="hint">${esc(s.notes)}</div>`:''}
-    ${ui.justReg===id?`<div class="card stack" style="border-color:var(--accent)"><div class="small"><b>Sınıfa yazıldı.</b> Rehberinizde yoksa kişi kartını ekleyin, sonra WhatsApp grubuna alın.</div><div class="row"><button class="btn pri" data-act="stucard" data-id="${id}">Rehbere ekle</button></div></div>`:''}
+    ${ui.justReg===id?`<div class="card stack" style="border-color:var(--accent)"><div class="small"><b>Sınıfa yazıldı.</b> Rehberinizde yoksa kişi kartını ekleyin, sonra WhatsApp grubuna alın.</div><div class="row"><button class="btn pri" data-act="stucard" data-id="${id}">Rehbere ekle</button>${admin && regMsgKur(s)?`<button class="btn pri" data-act="regmsg" data-id="${id}">Kayıt mesajı gönder</button>`:''}</div></div>`:''}
     <div class="row">
       <span class="pill ${bal>0?'bad':bal<0?'warn':'ok'}" style="font-size:.9rem;padding:5px 12px">${bal>0?'Kalan borç '+tl(bal):bal<0?'Fazla ödeme '+tl(-bal):'Ödemesi tamam'}</span>
       <button class="btn sm pri" data-act="newpay" data-id="${id}">+ Ödeme</button>
-      ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>${ui.justReg===id?'':`<button class="btn sm" data-act="stucard" data-id="${id}">Rehbere ekle</button>`}`:''}${isBoss()?`<button class="btn sm ghost" data-act="stulog" data-id="${id}">Geçmiş</button>`:''}
+      ${admin?`<button class="btn sm" data-act="continue" data-id="${id}">Yeni kura devam</button><button class="btn sm" data-act="editstu" data-id="${id}">Düzenle</button>${ui.justReg===id?'':`<button class="btn sm" data-act="stucard" data-id="${id}">Rehbere ekle</button>${regMsgKur(s)?`<button class="btn sm" data-act="regmsg" data-id="${id}">Kayıt mesajı gönder</button>`:''}`}`:''}${isBoss()?`<button class="btn sm ghost" data-act="stulog" data-id="${id}">Geçmiş</button>`:''}
     </div>
     ${stuAttendance(id)}
     <section class="card"><h3>Kurlar</h3>${+s.prior_kurs?`<div class="small muted">Eski sistemde ${+s.prior_kurs} kur almış, numaralar oradan devam ediyor.</div>`:''}<div class="list">
@@ -2332,8 +2378,13 @@ function vAyarlar(){
       <div class="grid2"><label class="f">Yeni sınıfların kontenjanı<input id="st-cap" name="capacity" type="number" value="${st.capacity}"></label><label class="f">Uyarıyla alınabilecek en fazla kişi<input id="st-max" name="max_capacity" type="number" value="${st.max_capacity}"></label></div>
       <div class="small muted">Her sınıfın kendi kontenjanı Sınıflar sayfasından ayrıca değiştirilebilir.</div>
     </section>
+    <section class="card stack"><h2>Kayıt mesajı</h2>
+      <div class="grid2"><label class="f">Kapora (TL)<input id="st-dep" name="dep_amount" type="number" inputmode="numeric" min="0" value="${esc(kapSet().amount)}"></label><label class="f">IBAN<input id="st-iban" name="dep_iban" value="${esc(kapSet().iban)}" placeholder="TR.."></label></div>
+      <label class="f">Hesap sahibi<input id="st-hold" name="dep_holder" value="${esc(kapSet().holder)}"></label>
+      <div class="small muted">Yeni öğrenciye WhatsApp'tan gönderilen kayıt mesajında çıkar. Konum bağlantılarını aşağıda şubelerin yanına yazın.</div>
+    </section>
     <section class="card stack"><h2>Şubeler</h2>
-      ${D.branches.map(b=>`<label class="f">Şube adı<input id="br-${b.id}" name="br_${b.id}" value="${esc(b.name)}"></label>`).join('')}
+      ${D.branches.map(b=>`<div class="grid2"><label class="f">Şube adı<input id="br-${b.id}" name="br_${b.id}" value="${esc(b.name)}"></label><label class="f">Konum bağlantısı<input id="brm-${b.id}" name="brm_${b.id}" type="url" value="${esc(b.map_url||'')}" placeholder="https://"></label></div>`).join('')}
       <label class="f">Yeni şube ekle<input id="br-new" name="br_new" placeholder="Boş bırakabilirsiniz"></label>
     </section>
     <div class="row"><button class="btn pri" type="submit">Ayarları kaydet</button></div>
@@ -2570,6 +2621,9 @@ document.addEventListener('click', async e => {
     case 'pcard': { const x = personBy(id); if(x) openCard({x}); break; }
     case 'stucard': { const st = db.get('students',id); if(st) openCard({stu:st}); break; }
     case 'sharecard': try{ await navigator.share({files:[ui.card.file]}); }catch(err){ if(err?.name!=='AbortError') toast('Paylaşılamadı, "Kişi kartını aç"ı deneyin'); } break;
+    case 'regmsg': ui.draft = {}; if(ui.sheet) ui.backSheet = ui.sheet; open(sheetRegMsg(id)); break;
+    case 'hitap': ui.draft.hitap = el.dataset.v; render(); break;
+    case 'regmsgcopy': try{ await navigator.clipboard.writeText(document.getElementById('regmsg').textContent); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
     case 'cardcopy': try{ await navigator.clipboard.writeText(ui.card.c[el.dataset.k]||''); toast('Kopyalandı'); }catch(_){ toast('Kopyalanamadı'); } break;
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
     case 'fuopen': ui.fuOpen = !ui.fuOpen; render(); break;
@@ -2945,8 +2999,9 @@ document.addEventListener('submit', async e => {
     const st = JSON.parse(JSON.stringify(SET()));
     for(const k of Object.keys(st.packages)){ st.packages[k].ad = fd.get('ad_'+k)||st.packages[k].ad; st.packages[k].fiyat = +fd.get('fiyat_'+k)||0; st.packages[k].kur = Math.max(1,+fd.get('kur_'+k)||1); }
     st.bonus2 = +fd.get('bonus2')||0; st.bonus3 = +fd.get('bonus3')||0; st.capacity = +fd.get('capacity')||5; st.max_capacity = Math.max(st.capacity, +fd.get('max_capacity')||st.capacity);
-    if(D.settings.length) await db.upd('settings','main',{packages:st.packages,bonus2:st.bonus2,bonus3:st.bonus3,capacity:st.capacity,max_capacity:st.max_capacity}); else await db.ins('settings',st);
-    for(const b of D.branches){ const v = (fd.get('br_'+b.id)||'').trim(); if(v && v!==b.name) await db.upd('branches',b.id,{name:v}); }
+    st.deposit = {amount:+fd.get('dep_amount')||0, iban:(fd.get('dep_iban')||'').trim(), holder:(fd.get('dep_holder')||'').trim()};
+    if(D.settings.length) await db.upd('settings','main',{deposit:st.deposit,packages:st.packages,bonus2:st.bonus2,bonus3:st.bonus3,capacity:st.capacity,max_capacity:st.max_capacity}); else await db.ins('settings',st);
+    for(const b of D.branches){ const v = (fd.get('br_'+b.id)||'').trim(), m = (fd.get('brm_'+b.id)||'').trim(); const pt = {}; if(v && v!==b.name) pt.name = v; if(m!==(b.map_url||'')) pt.map_url = m||null; if(Object.keys(pt).length) await db.upd('branches',b.id,pt); }
     const nb = (fd.get('br_new')||'').trim(); if(nb) await db.ins('branches',{name:nb});
     render(); toast('Ayarlar kaydedildi');
   }
