@@ -1233,21 +1233,25 @@ function regMsg(s, zor){ const k = regMsgKur(s); if(!k) return ''; const c = db.
   return [`Merhaba ${hitap(s.name, zor)},`,
     `${LEVEL[c.level]} Seviye Dikiş Kursu kaydınız ${+dd} ${AYLAR_TR[+mo-1]} ${GUN[c.weekday]} günü saat ${c.time} için alınmıştır.`,
     `Şube: ${b?.name||''}`, b?.map_url ? `Konum: ${b.map_url}` : null, `Derslerinizi Google Takvim'e ekleyin: ${calLink(k)}`,
-    ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`, K.iban, K.holder] : []),
+    ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`] : []),
     '', 'İyi günler.'].filter(x=>x!==null).join('\n'); }
+// IBAN ve şirket adı ayrı mesaj: öğrenci basılı tutup kolayca kopyalasın (28 Ara, Nurettin)
+const regMsgs = (s, zor) => { const K = kapSet(); return [['Kayıt mesajı', regMsg(s, zor)], ...(noDeposit(s) ? [['IBAN', K.iban], ['Şirket adı', K.holder]] : [])].filter(x=>x[1]); };
 function sheetRegMsg(id){
   return () => { const s = db.get('students',id), k = regMsgKur(s); if(!k) return `<div class="sheet-h"><h2>Kayıt mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div><div class="empty">Bu mesaj yalnızca ilk kurundaki yeni öğrenci için.</div>`;
-    const z = ui.draft.hitap || adCins(adDuz(s.name)[0]||'') || 's', t = regMsg(s, z), wa = waLink(s.phone), nd = noDeposit(s), K = kapSet(), b = db.get('branches', db.get('classes',k.class_id).branch_id); const noIban = nd && !K.iban;
+    const z = ui.draft.hitap || adCins(adDuz(s.name)[0]||'') || 's', L = regMsgs(s, z), sent = ui.draft.sent || [], next = L.findIndex((_,i)=>!sent.includes(i)), wa = waLink(s.phone), nd = noDeposit(s), K = kapSet(), b = db.get('branches', db.get('classes',k.class_id).branch_id); const noIban = nd && !K.iban;
     return `<div class="sheet-h"><h2>Kayıt mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="small muted">${esc(s.name)} · ${esc(phoneFmt(s.phone)||'telefon yok')}</div>
     <div class="chips" role="group" aria-label="Hitap" style="flex:none">${[['k','Hanım'],['e','Bey'],['s','Sayın']].map(([v,x])=>`<button class="chip ${z===v?'on':''}" aria-pressed="${z===v}" data-act="hitap" data-v="${v}">${x}</button>`).join('')}</div>
-    <div class="card" id="regmsg" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</div>
+    ${L.length>1?`<div class="small muted">${L.length} ayrı mesaj gider. Sırayla açıp gönderin, her birinden sonra buraya dönün.</div>`:''}
+    ${noIban?'':L.map(([h,t],i)=>`<div class="card stack" style="flex:none;gap:8px"><div class="row between"><b class="small">${L.length>1?i+1+'. ':''}${h}</b>${sent.includes(i)?pill('Açıldı','ok'):''}</div>
+      <div data-msg="${i}" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${wa?`<a class="btn sm ${i===next?'pri':''}" data-wamsg="${i}" target="_blank" rel="noopener" href="${esc(wa+'?text='+encodeURIComponent(t))}">WhatsApp'ta aç</a>`:''}<button class="btn sm" data-act="regmsgcopy" data-n="${i}">Kopyala</button></div></div>`).join('')}
     ${nd?'':'<div class="hint">Ödemesi girildiği için mesajda kapora kısmı yok.</div>'}
     ${noIban?`<div class="hint" style="background:var(--bad-soft);color:var(--bad)">Kapora IBAN'ı girilmemiş. ${isBoss()?'Ayarlar ekranından yazın.':'Yöneticinin Ayarlar ekranından yazması gerekiyor.'}</div>`:''}
     ${b?.map_url?'':`<div class="hint">${esc(b?.name||'Şube')} için konum bağlantısı girilmemiş, mesajda konum satırı çıkmaz.</div>`}
     ${wa?'':'<div class="hint" style="background:var(--warn-soft)">Telefon numarası eksik ya da hatalı. Düzeltin ya da metni kopyalayın.</div>'}
-    ${noIban?'':`<div class="row" style="gap:8px;flex-wrap:wrap">${wa?`<a class="btn pri" target="_blank" rel="noopener" href="${esc(wa+'?text='+encodeURIComponent(t))}">WhatsApp'ta aç</a>`:''}<button class="btn" data-act="regmsgcopy" data-id="${id}">Metni kopyala</button></div>
-    <div class="small muted">Sohbet mesaj yazılı olarak açılır, göndermek için WhatsApp'ta gönder düğmesine basın.</div>`}`; };
+    ${noIban||!wa?'':`<div class="small muted">Sohbet mesaj yazılı olarak açılır, göndermek için WhatsApp'ta gönder düğmesine basın.</div>`}`; };
 }
 
 /* ---------- ÖĞRENCİLER ---------- */
@@ -2553,6 +2557,8 @@ function a11yPass(){
   document.body.classList.toggle('locked', !!ui.sheet);
   const sh = document.querySelector('.sheet'); if(sh){ const h = sh.querySelector('h2'); if(h){ h.id = 'sheet-title'; sh.setAttribute('aria-labelledby','sheet-title'); } }
 }
+// açılan mesaj işaretlenir, sıradaki öne çıkar (bağlantı açıldıktan sonra çizilir)
+document.addEventListener('click', e => { const a = e.target.closest('[data-wamsg]'); if(a) setTimeout(()=>{ if(!document.querySelector('[data-wamsg]')) return; ui.draft.sent = [...new Set([...(ui.draft.sent||[]), +a.dataset.wamsg])]; render(); }, 300); });
 document.addEventListener('keydown', e => {
   if(e.key==='Escape' && ui.sheet){ e.preventDefault(); close(); return; }
   if((e.key==='Enter' || e.key===' ') && e.target.matches?.('[data-act][role=button]:not(button)')){ e.preventDefault(); e.target.click(); return; }
@@ -2623,7 +2629,7 @@ document.addEventListener('click', async e => {
     case 'sharecard': try{ await navigator.share({files:[ui.card.file]}); }catch(err){ if(err?.name!=='AbortError') toast('Paylaşılamadı, "Kişi kartını aç"ı deneyin'); } break;
     case 'regmsg': ui.draft = {}; if(ui.sheet) ui.backSheet = ui.sheet; open(sheetRegMsg(id)); break;
     case 'hitap': ui.draft.hitap = el.dataset.v; render(); break;
-    case 'regmsgcopy': try{ await navigator.clipboard.writeText(document.getElementById('regmsg').textContent); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
+    case 'regmsgcopy': try{ await navigator.clipboard.writeText(document.querySelector(`[data-msg="${el.dataset.n}"]`).textContent); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
     case 'cardcopy': try{ await navigator.clipboard.writeText(ui.card.c[el.dataset.k]||''); toast('Kopyalandı'); }catch(_){ toast('Kopyalanamadı'); } break;
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
     case 'fuopen': ui.fuOpen = !ui.fuOpen; render(); break;
