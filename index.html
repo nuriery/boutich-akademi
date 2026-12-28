@@ -869,6 +869,8 @@ function buildPeople(){
   const seen = new Set(); for(const l of dms.filter(l=>!covered.has(l.id)).sort((a,b)=>!!DM_DONE[a.status]-!!DM_DONE[b.status])){ const k = ph10(l.phone); if(k.length===10){ if(seen.has(k)) continue; seen.add(k); } add(null, l); }
   return out;
 }
+// Instagram'dan yazılacak mesajları yalnızca Nurettin görür (28 Ara, Nurettin). Taslaklar herkeste yüklenir: kayıt/vazgeçti diyen kim olursa olsun kapanmalı
+const seesIg = () => !!ME && (ME.id===OWNER_ID || (DEMO && ME.role==='admin'));
 // takip mesajının sahibi kayıt olduysa ya da takibi bittiyse mesajı gösterilmez
 const fuClosed = l => { if(!l || DM_DONE[l.status]) return true; const L = people().filter(x=>x.dm===l || (x.p && dmLinked(l,x.p))); return L.length>0 && L.every(x=>x.state==='kayit'); };
 const personBy = key => people().find(x=>x.key===key);
@@ -928,9 +930,9 @@ function vAdaylar(){
   const M = ui.dm||{leads:[],fus:[]}, P = people(), q = norm(ui.adQ||''), qd = String(ui.adQ||'').replace(/^\s*(\+|00)90/,'').replace(/\D/g,'').replace(/^0/,'');
   const by = s => P.filter(x=>x.state===s); const newest = (a,b)=>b.at.localeCompare(a.at);
   const L = {ara:callsNow(), ileri:by('ileri').sort((a,b)=>a.due.localeCompare(b.due)), kayit:by('kayit').sort(newest), vazgecti:by('vazgecti').sort(newest)};
-  const msgs = M.fus.filter(f=>f.status==='taslak' && f.channel!=='whatsapp' && f.due_date && f.due_date<=today() && !fuClosed(M.leads.find(l=>l.id===f.lead_id)));
-  const soon = M.fus.filter(f=>f.status==='taslak' && f.due_date>today() && !fuClosed(M.leads.find(l=>l.id===f.lead_id))).sort((a,b)=>a.due_date.localeCompare(b.due_date));
-  const tabs = [['ara','Bugün aranacak',L.ara.length],['ileri','İleri tarihli',L.ileri.length],['mesaj',"Instagram'dan yazılacak",msgs.length],['kayit','Kayıt olan',L.kayit.length],['vazgecti','Vazgeçen',L.vazgecti.length]];
+  const msgs = !seesIg() ? [] : M.fus.filter(f=>f.status==='taslak' && f.channel!=='whatsapp' && f.due_date && f.due_date<=today() && !fuClosed(M.leads.find(l=>l.id===f.lead_id)));
+  const soon = M.fus.filter(f=>f.status==='taslak' && (f.channel==='whatsapp' || seesIg()) && f.due_date>today() && !fuClosed(M.leads.find(l=>l.id===f.lead_id))).sort((a,b)=>a.due_date.localeCompare(b.due_date));
+  const tabs = [['ara','Bugün aranacak',L.ara.length],['ileri','İleri tarihli',L.ileri.length],...(seesIg() ? [['mesaj',"Instagram'dan yazılacak",msgs.length]] : []),['kayit','Kayıt olan',L.kayit.length],['vazgecti','Vazgeçen',L.vazgecti.length]];
   const t = tabs.some(x=>x[0]===ui.adTab) ? ui.adTab : 'ara'; const max = ui.adMax||60;
   const list = q ? P.filter(x=>x.state!=='yazisma' && norm([x.name,x.dm?.ig_username,x.dm?.name].join(' ')).includes(q) || (x.state!=='yazisma' && qd.length>=3 && String(x.phone).replace(/\D/g,'').includes(qd))) : L[t];
   const none = {ara:'Bugün aranacak kimse yok.', ileri:'İleri tarihe bırakılan kimse yok.', kayit:'Henüz kayıt olan aday yok.', vazgecti:'Vazgeçen yok.'};
