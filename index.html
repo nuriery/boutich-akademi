@@ -1217,6 +1217,8 @@ function hitap(name, zor){   // zor: gönderenin elle seçtiği hitap (k / e / s
   return n+(g==='k'?' Hanım':' Bey'); }
 // sınıfa yazılmamış adaya yalnızca hitap: kullanıcı adı ya da işaretli adlarda isim yazılmaz
 const selam = name => { const P = adDuz(name==='İsimsiz aday' ? '' : name); return P.length && P.every(w=>/^\p{L}[\p{L}.'’-]*$/u.test(w)) ? `Merhaba ${hitap(name)}, ` : 'Merhaba, '; };
+// öğrenciye giden bağlantılar kendi sitemizden görünür: takvim/ ve iban/ klasörlerinin kopyası boutich.co'da durur (28 Ara, Nurettin)
+const LINK_SITE = 'https://boutich.co/';
 const KAPORA0 = {amount:1000, iban:'', holder:''};
 const kapSet = () => ({...KAPORA0, ...(SET().deposit||{})});
 // ilk kurundaki yeni öğrenci: kaporası bekleniyor ya da dersi henüz başlamadı. Kuruna devam edene çıkmaz.
@@ -1227,13 +1229,12 @@ function lessonDays(k){   // bu kaydın aynı sınıftaki ders günleri; bizden 
   return out.sort(); }
 function calLink(k){ const c = db.get('classes',k.class_id), L = lessonDays(k); const f = d => d.replace(/-/g,''); const skip = []; let n = 0;
   for(let d=L[0]; d<=L[L.length-1]; d=addDays(d,7)){ n++; if(!L.includes(d)) skip.push(f(d)); }
-  const q = new URLSearchParams({d:f(L[0]), t:c.time.replace(':',''), n, b:norm(brName(c.branch_id)).toLowerCase()}); if(skip.length) q.set('x',skip.join('.'));
-  return new URL('takvim/?'+q, location.href.split(/[?#]/)[0]).href; }
+  return `${LINK_SITE}takvim/?${[norm(brName(c.branch_id)).toLowerCase().replace(/ /g,'_'), f(L[0]), c.time.replace(':',''), n, ...skip].join('-')}`; }
 function regMsg(s, zor){ const k = regMsgKur(s); if(!k) return ''; const c = db.get('classes',k.class_id), b = db.get('branches',c.branch_id), K = kapSet(); const [,mo,dd] = k.start_date.split('-');
   return [`Merhaba ${hitap(s.name, zor)},`,
     `${LEVEL[c.level]} Seviye Dikiş Kursu kaydınız ${+dd} ${AYLAR_TR[+mo-1]} ${GUN[c.weekday]} günü saat ${c.time} için alınmıştır.`,
     `Şube: ${b?.name||''}`, b?.map_url ? `Konum: ${b.map_url}` : null, '', `Derslerinizi Google Takvim'e ekleyin: ${calLink(k)}`,
-    ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`, K.iban, K.holder, `IBAN'ı ve şirket adını kopyalayın: ${new URL('iban/', location.href.split(/[?#]/)[0]).href}`] : []),
+    ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`, K.iban, K.holder, `IBAN'ı ve şirket adını kopyalayın: ${LINK_SITE}iban/`] : []),
     '', 'İyi günler.'].filter(x=>x!==null).join('\n'); }
 function sheetRegMsg(id){
   return () => { const s = db.get('students',id), k = regMsgKur(s); if(!k) return `<div class="sheet-h"><h2>Kayıt mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div><div class="empty">Bu mesaj yalnızca ilk kurundaki yeni öğrenci için.</div>`;

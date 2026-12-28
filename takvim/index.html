@@ -7,7 +7,7 @@
 <meta property="og:title" content="Derslerimi takvime ekle">
 <meta property="og:site_name" content="Boutich">
 <title>Derslerimi takvime ekle · Boutich</title>
-<link rel="icon" href="../icons/icon-192.png">
+<link rel="icon" href="icon.png">
 <style>
 :root{color-scheme:light}
 *{box-sizing:border-box}
@@ -25,7 +25,7 @@ a.p{background:#115231;color:#fff}
 </head>
 <body>
 <main>
-  <img src="../icons/icon-192.png" alt="Boutich">
+  <img src="icon.png" alt="Boutich">
   <h1 id="h">Derslerinizi takviminize ekleyin</h1>
   <p id="s"></p>
   <div id="ok" hidden>
@@ -36,10 +36,10 @@ a.p{background:#115231;color:#fff}
   </div>
 </main>
 <script>
-// Kayıt mesajındaki bağlantı: ?d=ilk ders (YYYYAAGG) &t=saat (SSDD) &n=hafta sayısı &b=şube &x=ders olmayan günler (nokta ile)
+// Kayıt mesajındaki bağlantı: ?şube-ilk ders (YYYYAAGG)-saat (SSDD)-hafta sayısı-ders olmayan günler
 (() => {
-  const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
-  const d = q.get('d')||'', t = q.get('t')||'', n = +q.get('n'), sube = (q.get('b')||'').slice(0,40), b = {incek:'İncek', ayranci:'Ayrancı', batikent:'Batıkent'}[sube] || sube, skip = (q.get('x')||'').split('.').filter(x=>/^\d{8}$/.test(x));
+  const $ = id => document.getElementById(id), [sube='', d='', t='', w='', ...skip] = location.search.slice(1).split('&')[0].split('-');
+  const n = +w, b = {incek:'İncek', ayranci:'Ayrancı', batikent:'Batıkent'}[sube] || '';
   if(!/^\d{8}$/.test(d) || !/^([01]\d|2[0-3])[0-5]\d$/.test(t) || !(n>=1 && n<=60)){ $('h').textContent = 'Bağlantı eksik görünüyor'; $('s').textContent = 'Mesajdaki bağlantının tamamına dokunun ya da bize yazın.'; return; }
   const pad = x => String(x).padStart(2,'0'), day = i => new Date(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8)+7*i), f = x => `${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}`;
   const end = pad((+t.slice(0,2)+2)%24)+t.slice(2), endDay = +t.slice(0,2)+2>=24 ? f(new Date(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8)+1)) : d;   // ders 2 saat
