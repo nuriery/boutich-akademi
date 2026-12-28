@@ -1240,7 +1240,7 @@ function sheetRegMsg(id){
     const z = ui.draft.hitap || adCins(adDuz(s.name)[0]||'') || 's', t = regMsg(s, z), wa = waLink(s.phone), nd = noDeposit(s), K = kapSet(), b = db.get('branches', db.get('classes',k.class_id).branch_id); const noIban = nd && !K.iban;
     return `<div class="sheet-h"><h2>Kayıt mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="small muted">${esc(s.name)} · ${esc(phoneFmt(s.phone)||'telefon yok')}</div>
-    <div class="chips" role="group" aria-label="Hitap">${[['k','Hanım'],['e','Bey'],['s','Sayın']].map(([v,x])=>`<button class="chip ${z===v?'on':''}" aria-pressed="${z===v}" data-act="hitap" data-v="${v}">${x}</button>`).join('')}</div>
+    <div class="chips" role="group" aria-label="Hitap" style="flex:none">${[['k','Hanım'],['e','Bey'],['s','Sayın']].map(([v,x])=>`<button class="chip ${z===v?'on':''}" aria-pressed="${z===v}" data-act="hitap" data-v="${v}">${x}</button>`).join('')}</div>
     <div class="card" id="regmsg" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</div>
     ${nd?'':'<div class="hint">Ödemesi girildiği için mesajda kapora kısmı yok.</div>'}
     ${noIban?`<div class="hint" style="background:var(--bad-soft);color:var(--bad)">Kapora IBAN'ı girilmemiş. ${isBoss()?'Ayarlar ekranından yazın.':'Yöneticinin Ayarlar ekranından yazması gerekiyor.'}</div>`:''}
