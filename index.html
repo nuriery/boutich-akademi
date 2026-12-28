@@ -296,7 +296,7 @@ const remote = {
 const PRIV_F = ['pay_type','fee_per_student','monthly_fee','start_month','iban'];
 const USER_COLS = 'id,auth_id,name,role,phone,email,active,created_at,updated_at,updated_by';
 const splitUser = r => { const pub = {}, priv = {}; for(const [k,v] of Object.entries(r)){ if(PRIV_F.includes(k)) priv[k] = v; else if(USER_COLS.split(',').includes(k)) pub[k] = v; } delete pub.id; if(r.id && 'id' in r) pub.id = r.id; return [pub, priv]; };
-const FIELD_TR = {name:'ad',phone:'telefon',notes:'not',class_id:'sınıf',price:'ücret',package:'paket',status:'durum',amount:'tutar',capacity:'kontenjan',time:'saat',weekday:'gün',instructor_id:'eğitmen',start_date:'başlangıç',call_on:'arama tarihi',branch_id:'şube',interest:'seviye',active:'aktif/pasif',payer_names:'havale adı',fee_per_student:'ücret',monthly_fee:'ücret',pay_type:'ücret şekli',kur_count:'kur sayısı'};
+const FIELD_TR = {name:'ad',phone:'telefon',notes:'not',class_id:'sınıf',price:'ücret',package:'paket',status:'durum',amount:'tutar',capacity:'kontenjan',time:'saat',weekday:'gün',instructor_id:'eğitmen',start_date:'başlangıç',call_on:'arama tarihi',branch_id:'şube',interest:'seviye',active:'aktif/pasif',done_note:'sonuç',payer_names:'havale adı',fee_per_student:'ücret',monthly_fee:'ücret',pay_type:'ücret şekli',kur_count:'kur sayısı'};
 const backend = DEMO ? local : remote;
 let writes = 0;   // başlayan ve biten kayıt işlemleri
 const db = {
@@ -689,7 +689,7 @@ function badges(){
   const bank = D.bank_txs.filter(t=>t.status==='bekliyor').length;
   const kasa = D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi').length;
   const mine = D.payments.filter(p=>p.method==='elden' && p.holder_id===ME?.id && p.handed==='yok').length;
-  const gorev = isAdmin() ? D.tasks.filter(t=>t.status==='acik' && (t.kind==='talep' || t.to_id===ME?.id)).length : D.tasks.filter(t=>t.status==='acik' && t.to_id===ME?.id).length;
+  const gorev = isAdmin() ? D.tasks.filter(t=>t.status==='acik' && !taskLater(t) && (t.kind==='talep' || t.to_id===ME?.id)).length : D.tasks.filter(t=>t.status==='acik' && !taskLater(t) && t.to_id===ME?.id).length;
   return {adaylar:callToday, banka:bank, kasa, ozet:0, kasam:mine, gorevler:gorev};
 }
 
@@ -2250,6 +2250,7 @@ function taskCat(t){
   return t.kind==='gorev' ? 'gorev' : 'diger';
 }
 function taskPhone(t){ const m = String(t.body||'').match(/Telefon:\s*([0-9 +()-]{10,})/); return m ? telLink(m[1]) : ''; }
+const taskLater = t => t.status==='acik' && !!t.call_on && t.call_on>today();   // tekrar arama günü henüz gelmedi
 function vGorevler(){
   const admin = isAdmin(); const f = ui.taskTab || 'acik'; const cf = ui.taskCat || 'hepsi';
   let L = D.tasks.filter(t=> admin ? true : (t.to_id===ME.id || t.from_id===ME.id));
@@ -2260,10 +2261,12 @@ function vGorevler(){
   const catName = k => (TASK_CATS.find(c=>c[0]===k)||[,''])[1];
   const row = t => { const late = t.due && t.due<today() && t.status==='acik'; const tel = taskPhone(t);
     return `<div class="item" style="align-items:flex-start"><div class="grow"><div class="title">${esc(t.title)}</div>
-      ${t.body?`<div class="small muted">${esc(t.body)}</div>`:''}
-      <div class="small muted">${cf==='hepsi'?esc(catName(taskCat(t)))+' · ':''}${t.kind==='talep'?esc(usName(t.from_id))+' iletti':esc(usName(t.from_id))+' → '+esc(usName(t.to_id))} · ${fdate(t.created_at)}${t.due?` · <span style="${late?'color:var(--bad)':''}">son gün ${fdate(t.due)}</span>`:''}</div></div>
+      ${t.body?`<div class="small muted" style="white-space:pre-line">${esc(t.body)}</div>`:''}
+      ${t.call_on && t.status==='acik'?`<div class="small"><b style="${t.call_on<today()?'color:var(--bad)':''}">Tekrar aranacak: ${t.call_on===today()?'bugün':fdate(t.call_on)+(t.call_on<today()?' · gecikti':'')}</b></div>`:''}
+      ${t.done_note?`<div class="small" style="white-space:pre-line"><b>${t.status==='acik'?'Önceki sonuç':'Sonuç'}:</b> ${esc(t.done_note)}</div>`:''}
+      <div class="small muted">${cf==='hepsi'?esc(catName(taskCat(t)))+' · ':''}${t.kind==='talep'?(usName(t.from_id)?esc(usName(t.from_id))+' iletti · ':''):esc(usName(t.from_id))+' → '+esc(usName(t.to_id))+' · '}${fdate(t.created_at)}${t.due?` · <span style="${late?'color:var(--bad)':''}">son gün ${fdate(t.due)}</span>`:''}</div></div>
       <span class="stack" style="align-items:flex-end;gap:4px">${tel?`<a class="btn sm" href="${tel}">Ara</a>`:''}
-      ${t.status==='acik' ? ((admin || t.to_id===ME.id) ? `<button class="btn sm" data-act="taskdone" data-id="${t.id}">Tamamlandı</button>` : pill('Bekliyor','warn')) : `${pill('Tamamlandı','ok')}<button class="btn sm ghost" data-act="taskopen" data-id="${t.id}">Geri aç</button>`}</span></div>`; };
+      ${t.status==='acik' ? ((admin || t.to_id===ME.id) ? `<button class="btn sm" data-act="taskdone" data-id="${t.id}">Tamamlandı</button>` : pill('Bekliyor','warn')) : `${pill('Tamamlandı','ok')}${admin || t.to_id===ME.id ? `<button class="btn sm ${t.done_note?'ghost':''}" data-act="tasknote" data-id="${t.id}">${t.done_note?'Sonucu düzelt':'Sonuç yaz'}</button>` : ''}<button class="btn sm ghost" data-act="taskopen" data-id="${t.id}">Geri aç</button>`}</span></div>`; };
   // bırakan öğrenciler (Öğrenci bıraktı işaretlenenler, son 90 gün): görev değil, arama listesi
   let drops = '';
   if(admin && cf==='birakan'){
@@ -2273,14 +2276,33 @@ function vGorevler(){
   }
   const list = (h, A) => `<section class="card"><h2>${h}</h2>${A.length?`<div class="list">${A.map(row).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
   let body;
-  if(cf==='hepsi'){ const talepler = LC.filter(t=>t.kind==='talep'); const gorevler = LC.filter(t=>t.kind==='gorev');
+  const later = LC.filter(taskLater).sort(by('call_on')); const now = LC.filter(t=>!taskLater(t));
+  if(cf==='hepsi'){ const talepler = now.filter(t=>t.kind==='talep'); const gorevler = now.filter(t=>t.kind==='gorev');
     body = list(admin?'Gelen arıza, talep ve otomatik görevler':'Yönetime ilettiklerim', talepler) + list(admin?'Verilen görevler':'Bana verilen görevler', gorevler); }
-  else body = list(catName(cf), LC) + drops;
+  else body = list(catName(cf), now) + drops;
+  if(later.length) body += list('Günü gelince tekrar aranacaklar', later);
   return `
   <div class="row between"><h1>${admin?'Görevler':'Görev / Talep'}</h1><div class="row">${admin?`<button class="btn pri" data-act="newtask" data-k="gorev">+ Görev ver</button>`:`<button class="btn pri" data-act="newtask" data-k="talep">+ Arıza / talep bildir</button>`}</div></div>
   <div class="chips">${[['acik','Açık'],['tamam','Tamamlanan'],['hepsi','Hepsi']].map(([k,t])=>`<button class="chip ${f===k?'on':''}" data-act="taskt" data-k="${k}">${t}</button>`).join('')}</div>
   <div class="chips">${[['hepsi','Tüm bölümler']].concat(cats).map(([k,t])=>`<button class="chip ${cf===k?'on':''}" data-act="taskc" data-k="${k}">${t}${k!=='hepsi'&&cnt[k]?` <b>${cnt[k]}</b>`:''}</button>`).join('')}</div>
   ${body}`;
+}
+// öğrenciyle ilgili görevlerde sonuç yazmak zorunlu, arıza ve taleplerde isteğe bağlı
+const taskNoteMust = t => ['birakan','kapora','gelmedi','yerlestir'].includes(taskCat(t));
+// aynı işin açık bir kaydı daha varsa ikinci kez tekrar arama açılmasın
+const openTwin = t => D.tasks.some(x=>x.id!==t.id && x.status==='acik' && x.title===t.title);
+function sheetTaskDone(id){
+  const t = db.get('tasks', id); const must = taskNoteMust(t); const done = t.status!=='acik';
+  const again = isAdmin() && !openTwin(t);
+  return () => `<div class="sheet-h"><h2>${done?'Görevin sonucu':'Görevi tamamla'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  <div class="small muted">${esc(t.title)}</div>
+  <form class="stack" data-form="taskdone" data-id="${id}">
+    <label class="f">Ne oldu? Sonucu yazın${must?'':' (isteğe bağlı)'}<textarea id="td-note" name="note" ${must?'required':''} placeholder="${must?'Örn: Arandı, hastaymış, haftaya derse gelecek':'Örn: İğneler alındı, sınıfa bırakıldı'}">${esc(t.done_note||'')}</textarea></label>
+    ${again?`<label class="f">${must?'Tekrar aranacaksa günü':'Tekrar bakılacaksa günü'} (isteğe bağlı)<input id="td-again" name="again" type="date" min="${today()}"></label>
+    <div class="chips">${[['Yarın',1],['3 gün sonra',3],['1 hafta sonra',7]].map(([x,n])=>`<button class="chip" type="button" data-act="againday" data-n="${n}">${x}</button>`).join('')}<button class="chip" type="button" data-act="againday" data-n="">Tekrar yok</button></div>
+    <div class="small muted">Gün seçerseniz bu görev tamamlanır, o gün için yenisi açılır. Yazdığınız sonuç yeni görevde de görünür.</div>`:''}
+    <div class="row"><button class="btn pri" type="submit">${done?'Kaydet':'Tamamlandı'}</button><button class="btn" type="button" data-act="close">Vazgeç</button></div>
+  </form>`;
 }
 function sheetTask(kind){
   return () => `<div class="sheet-h"><h2>${kind==='talep'?'Arıza / talep bildir':'Görev ver'}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
@@ -2705,7 +2727,8 @@ document.addEventListener('click', async e => {
     case 'newtask': open(sheetTask(el.dataset.k)); break;
     case 'taskt': ui.taskTab = el.dataset.k; render(); break;
     case 'taskc': ui.taskCat = el.dataset.k; render(); break;
-    case 'taskdone': await db.upd('tasks',id,{status:'tamam',done_at:today(),done_by:ME.id}); render(); toast('Tamamlandı olarak işaretlendi'); break;
+    case 'taskdone': case 'tasknote': if(!db.get('tasks',id)) break; ui.draft = {}; open(sheetTaskDone(id)); break;
+    case 'againday': { const i = $('#td-again'); if(i) i.value = el.dataset.n ? addDays(today(), +el.dataset.n) : ''; break; }
     case 'taskopen': await db.upd('tasks',id,{status:'acik'}); render(); break;
     case 'edituser': open(sheetInstructor(id)); break;
     case 'edituserform': open(sheetUser(id)); break;
@@ -2892,7 +2915,7 @@ document.addEventListener('submit', async e => {
     // bırakan öğrenci her listeden çıkar: başka kayıttaki henüz başlamamış kurlar iptal, açık görevleri kapanır
     for(const r2 of D.registrations.filter(x=>x.student_id===r.student_id && x.id!==id && x.status==='aktif')){ const k2 = regKurs(r2.id);
       if(k2.length && k2.every(k=>k.start_date > left && !(X.attByKur[k.id]||[]).some(a=>!a.planned))){ for(const k of k2) await db.upd('kurs',k.id,{status:'iptal'}); await db.upd('registrations',r2.id,{status:'iptal'}); } }
-    { const nm = norm(stName(r.student_id)); for(const t of D.tasks.filter(t=>t.status==='acik' && norm(t.title||'').startsWith(nm+' '))) await db.upd('tasks',t.id,{status:'tamam',done_at:today(),done_by:ME.id}); }
+    { const nm = norm(stName(r.student_id)); for(const t of D.tasks.filter(t=>t.status==='acik' && norm(t.title||'').startsWith(nm+' '))) await db.upd('tasks',t.id,{status:'tamam',done_at:today(),done_by:ME.id,done_note:'Öğrenci bıraktı olarak işlendi'+(note?': '+note:'')}); }
     if(refund>0){ const elden = fd.get('refund_method')==='elden';
       await db.ins('payments',{student_id:r.student_id,registration_id:id,amount:-refund,date:today(),method:fd.get('refund_method'),holder_id:elden?ME.id:null,handed:elden?'onaylandi':null,kasa_at:elden?today():null,note:'İade'+(note?' · '+note:''),by:ME.id}); }
     await renumberKurs(r.student_id); ui.draft = {}; open(sheetStudent(r.student_id)); toast('Öğrenci bıraktı olarak işlendi'+(refund?`, ${tl(refund)} iade girildi`:''));
@@ -2909,6 +2932,15 @@ document.addEventListener('submit', async e => {
   if(kind==='expense'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('expenses',{date:fd.get('date')||today(),category:fd.get('category'),branch_id:fd.get('branch_id')||null,amount:amt,note:fd.get('note')||'',by:ME.id}); close(); toast('Gider kaydedildi'); }
   if(kind==='payout'){ const amt = +fd.get('amount'); if(!(amt>0)){ toast('Tutar girin'); return; } await db.ins('payouts',{instructor_id:id,month:ui.hkMonth,due:dueOf(db.get('users',id),ui.hkMonth),amount:amt,date:fd.get('date')||today(),note:fd.get('note')||'',by:ME.id}); close(); toast('Ödeme kaydedildi'); }
   if(kind==='task'){ const k = f.dataset.k; await db.ins('tasks',{kind:k,cat:fd.get('cat')||(k==='gorev'?'gorev':'diger'),title:fd.get('title').trim(),body:fd.get('body')||'',from_id:ME.id,to_id:k==='gorev'?fd.get('to_id'):null,status:'acik',due:fd.get('due')||null,created_at:today()}); close(); toast(k==='talep'?'Yönetime iletildi':'Görev verildi'); }
+  if(kind==='taskdone'){ const t = db.get('tasks',id); if(!t) return; const note = (fd.get('note')||'').trim();
+    if(!note && taskNoteMust(t)){ toast('Ne olduğunu kısaca yazın'); return; }
+    const again = fd.get('again')||''; if(again && again<today()){ toast('Tekrar arama günü geçmiş olamaz'); return; }
+    // önce yeni görev açılır: yarıda kalırsa eski görev açık kalır, iş kaybolmaz
+    if(again && isAdmin() && !openTwin(t)){ const office = ['admin','staff'].includes(db.get('users',t.from_id)?.role);
+      await db.ins('tasks',{kind:t.kind,cat:taskCat(t),title:t.title,body:[t.body, note && `${fdate(today())}: ${note}`].filter(Boolean).join('\n'),
+        from_id:t.kind==='talep' && office ? null : t.from_id, to_id:t.to_id||null, status:'acik', call_on:again, created_at:today()}); }
+    const was = t.status!=='acik';   // tamamlanmış görevde sadece sonuç değişir, tamamlayan kişi ve gün aynı kalır
+    await db.upd('tasks',id,{done_note:note||null, ...(was ? {} : {status:'tamam',done_at:today(),done_by:ME.id})}); close(); toast(again ? `Kaydedildi, ${fdate(again)} için tekrar açıldı` : was ? 'Sonuç kaydedildi' : 'Tamamlandı olarak işaretlendi'); }
   if(kind==='settings'){
     const st = JSON.parse(JSON.stringify(SET()));
     for(const k of Object.keys(st.packages)){ st.packages[k].ad = fd.get('ad_'+k)||st.packages[k].ad; st.packages[k].fiyat = +fd.get('fiyat_'+k)||0; st.packages[k].kur = Math.max(1,+fd.get('kur_'+k)||1); }
