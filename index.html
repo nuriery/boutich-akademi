@@ -1232,7 +1232,7 @@ function calLink(k){ const c = db.get('classes',k.class_id), L = lessonDays(k); 
 function regMsg(s, zor){ const k = regMsgKur(s); if(!k) return ''; const c = db.get('classes',k.class_id), b = db.get('branches',c.branch_id), K = kapSet(); const [,mo,dd] = k.start_date.split('-');
   return [`Merhaba ${hitap(s.name, zor)},`,
     `${LEVEL[c.level]} Seviye Dikiş Kursu kaydınız ${+dd} ${AYLAR_TR[+mo-1]} ${GUN[c.weekday]} günü saat ${c.time} için alınmıştır.`,
-    `Şube: ${b?.name||''}`, b?.map_url ? `Konum: ${b.map_url}` : null, `Derslerinizi Google Takvim'e ekleyin${noDeposit(s)?", IBAN'ı kopyalayın":''}: ${calLink(k)}`,
+    `Şube: ${b?.name||''}`, b?.map_url ? `Konum: ${b.map_url}` : null, `Derslerinizi Google Takvim'e ekleyin: ${calLink(k)}`,
     ...(noDeposit(s) ? ['', `Kaydınızın tamamlanması için aşağıdaki IBAN'a ${tl(K.amount)} kapora yatırmanız yeterlidir.`, K.iban, K.holder] : []),
     '', 'İyi günler.'].filter(x=>x!==null).join('\n'); }
 function sheetRegMsg(id){
