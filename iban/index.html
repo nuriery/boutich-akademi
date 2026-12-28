@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Kapora hesap bilgisi">
+<meta property="og:site_name" content="Boutich">
+<title>Kapora hesap bilgisi · Boutich</title>
+<link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:#F3F4F1;color:#1B211D;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:440px;margin:0 auto;padding:32px 20px}
+img{width:56px;height:56px;border-radius:12px}
+h1{font-size:1.45rem;line-height:1.25;margin:16px 0 4px}
+p{margin:0 0 12px;color:#5E6A62}
+button.b{display:block;width:100%;text-align:center;padding:14px;margin:10px 0 0;border-radius:12px;font:inherit;font-weight:600;border:1px solid #115231;background:#115231;color:#fff;cursor:pointer}
+.c{background:#fff;border:1px solid #D9DDD5;border-radius:12px;padding:14px 16px;margin:0 0 10px}
+.c small{display:block;color:#5E6A62}
+.c b{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+</style>
+</head>
+<body>
+<main>
+  <img src="icon.png" alt="Boutich">
+  <h1 id="h">Kapora hesap bilgisi</h1>
+  <p id="s">Yükleniyor…</p>
+  <div id="k" hidden>
+    <div class="c"><small>IBAN</small><b id="ib"></b><button class="b" data-c="iban">IBAN'ı kopyala</button></div>
+    <div class="c"><small>Şirket adı</small><b id="ho"></b><button class="b" data-c="holder">Şirket adını kopyala</button></div>
+  </div>
+</main>
+<script>
+// Kayıt mesajındaki "IBAN'ı ve şirket adını kopyalayın" bağlantısı. Bilgi Ayarlar'daki kayıttan gelir, adresten okunmaz: bağlantıyı değiştiren biri başka hesap gösteremesin.
+(() => {
+  const $ = id => document.getElementById(id);
+  const C = {"supabaseUrl": "https://jtkuvglheqraclvgblhf.supabase.co", "supabaseKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0a3V2Z2xoZXFyYWNsdmdibGhmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NjQ2MjIsImV4cCI6MjExMTU0MDYyMn0.zE6-x37krblzdzOxiFlYSMFpbCCoYKV-v9mY1WS5b8c"};
+  const yok = () => { $('s').textContent = 'Bilgi şu an açılamadı. IBAN size gönderdiğimiz mesajda da yazıyor.'; };
+  fetch(C.supabaseUrl+'/rest/v1/rpc/kapora_bilgi', {method:'POST', headers:{apikey:C.supabaseKey, Authorization:'Bearer '+C.supabaseKey, 'Content-Type':'application/json'}, body:'{}'}).then(r=>r.ok ? r.json() : null).then(K=>{
+    if(!K || !K.iban) return yok();
+    $('s').textContent = `Kapora tutarı ${(+K.amount||0).toLocaleString('tr-TR')} TL`; $('ib').textContent = K.iban; $('ho').textContent = K.holder||''; if(!K.holder) $('ho').parentNode.hidden = true;
+    const val = {iban:K.iban.replace(/\s/g,''), holder:K.holder||''};
+    for(const x of document.querySelectorAll('[data-c]')){ const t = x.textContent; x.onclick = async () => { try{ await navigator.clipboard.writeText(val[x.dataset.c]); x.textContent = 'Kopyalandı ✓'; }catch(_){ x.textContent = 'Yukarıdaki yazıya basılı tutup kopyalayın'; } setTimeout(()=>{ x.textContent = t; }, 2000); }; }
+    $('k').hidden = false;
+  }).catch(yok);
+})();
+</script>
+</body>
+</html>

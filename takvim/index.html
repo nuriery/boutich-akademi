@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Derslerimi takvime ekle">
+<meta property="og:site_name" content="Boutich">
+<title>Derslerimi takvime ekle · Boutich</title>
+<link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:#F3F4F1;color:#1B211D;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:440px;margin:0 auto;padding:32px 20px}
+img{width:56px;height:56px;border-radius:12px}
+h1{font-size:1.45rem;line-height:1.25;margin:16px 0 4px}
+p{margin:0 0 12px;color:#5E6A62}
+ul{list-style:none;margin:16px 0 24px;padding:4px 16px;background:#fff;border:1px solid #D9DDD5;border-radius:12px}
+li{padding:10px 0;border-bottom:1px solid #E9ECE6}
+li:last-child{border:0}
+a.b{display:block;text-align:center;padding:14px;margin:0 0 10px;border-radius:12px;font-weight:600;text-decoration:none;border:1px solid #115231;color:#115231}
+a.p{background:#115231;color:#fff}
+</style>
+</head>
+<body>
+<main>
+  <img src="icon.png" alt="Boutich">
+  <h1 id="h">Derslerinizi takviminize ekleyin</h1>
+  <p id="s"></p>
+  <div id="ok" hidden>
+    <ul id="l"></ul>
+    <a class="b p" id="g">Google Takvim'e ekle</a>
+    <a class="b" id="i" download="boutich-dersleri.ics">iPhone Takvimi'ne ekle</a>
+    <p id="n" hidden></p>
+  </div>
+</main>
+<script>
+// Kayıt mesajındaki bağlantı: ?şube-ilk ders (YYYYAAGG)-saat (SSDD)-hafta sayısı-ders olmayan günler
+(() => {
+  const $ = id => document.getElementById(id), [sube='', d='', t='', w='', ...skip] = location.search.slice(1).split('&')[0].split('-');
+  const n = +w, b = {incek:'İncek', ayranci:'Ayrancı', batikent:'Batıkent'}[sube] || '';
+  if(!/^\d{8}$/.test(d) || !/^([01]\d|2[0-3])[0-5]\d$/.test(t) || !(n>=1 && n<=60)){ $('h').textContent = 'Bağlantı eksik görünüyor'; $('s').textContent = 'Mesajdaki bağlantının tamamına dokunun ya da bize yazın.'; return; }
+  const pad = x => String(x).padStart(2,'0'), day = i => new Date(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8)+7*i), f = x => `${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}`;
+  const end = pad((+t.slice(0,2)+2)%24)+t.slice(2), endDay = +t.slice(0,2)+2>=24 ? f(new Date(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8)+1)) : d;   // ders 2 saat
+  const title = 'Boutich Dikiş Kursu', place = b ? `Boutich ${b}` : 'Boutich', rule = `RRULE:FREQ=WEEKLY;COUNT=${n}`, hm = `${t.slice(0,2)}:${t.slice(2)}`;
+  $('s').textContent = `${b ? b+' şubesi, ' : ''}saat ${hm}, her ders 2 saat`;
+  for(let i=0;i<n;i++){ if(skip.includes(f(day(i)))) continue; const li = document.createElement('li'); li.textContent = day(i).toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'}); $('l').append(li); }
+  const offs = Array.from({length:n},(_,i)=>day(i)).filter(x=>skip.includes(f(x))).map(x=>x.toLocaleDateString('tr-TR',{day:'numeric',month:'long'}));
+  if(offs.length){ $('n').hidden = false; $('n').textContent = `Google Takvim ${offs.join(', ')} gününü de ekler. O gün ders yok, takviminizden silebilirsiniz.`; }
+  $('g').href = 'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE', text:title, dates:`${d}T${t}00/${endDay}T${end}00`, ctz:'Europe/Istanbul', recur:rule, location:place});
+  const e = s => s.replace(/([\\,;])/g,'\\$1');
+  const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Boutich//Akademi//TR','BEGIN:VTIMEZONE','TZID:Europe/Istanbul','BEGIN:STANDARD','DTSTART:20160907T000000','TZOFFSETFROM:+0300','TZOFFSETTO:+0300','TZNAME:+03','END:STANDARD','END:VTIMEZONE',
+    'BEGIN:VEVENT',`UID:${d}${t}-${n}-${encodeURIComponent(b)}@boutich.co`,`DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g,'')}`,`DTSTART;TZID=Europe/Istanbul:${d}T${t}00`,`DTEND;TZID=Europe/Istanbul:${endDay}T${end}00`,rule,
+    ...skip.map(x=>`EXDATE;TZID=Europe/Istanbul:${x}T${t}00`),`SUMMARY:${e(title)}`,`LOCATION:${e(place)}`,'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${e(title)}`,'TRIGGER:-PT3H','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n');
+  $('i').href = URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));
+  if(!/iPhone|iPad|iPod/.test(navigator.userAgent)) $('i').textContent = 'Diğer takvimlere ekle (.ics)';
+  $('ok').hidden = false;
+})();
+</script>
+</body>
+</html>
