@@ -916,7 +916,7 @@ function personCard(x){
     ${wfu.map(f=>`<div class="small" style="white-space:pre-wrap;background:var(--surface2);padding:8px;border-radius:8px">${esc(f.text||'')}</div>`).join('')}
     ${dm?.handled_by?`<div class="small muted">İlgilenen: ${esc(dm.handled_by)}</div>`:''}
     ${x.stu ? (x.state==='kayit' ? `<div class="small">Öğrenci: <b>${esc(x.stu.name)}</b>${cls?' · '+esc(clsLabel(cls)):''}</div>` : `<div class="small" style="color:var(--accent)">Bu numara öğrencilerde kayıtlı: <b>${esc(x.stu.name)}</b></div>`) : ''}
-    <div class="row" style="gap:6px;flex-wrap:wrap">${open ? b('preg','Kayıt oldu','pri')+b('pagain','Tekrar ara')+b('pfail','Ulaşılamadı')+b('pquit','Vazgeçti','ghost') : x.state==='vazgecti' ? b('pagain','Yeniden takibe al') : (x.stu ? `<button class="btn sm" data-act="student" data-id="${x.stu.id}">Öğrenciyi aç</button>` : b('plink','Öğrenciyi seç')) + (x.stu && D.registrations.some(r=>r.student_id===x.stu.id && r.status==='aktif') ? '' : b('pagain','Yeniden takibe al'))}
+    <div class="row" style="gap:6px;flex-wrap:wrap">${open ? b('preg','Kayıt oldu','pri')+b('pagain','Tekrar ara')+b('pfail','Ulaşılamadı')+b('pquit','Vazgeçti','ghost') : x.state==='vazgecti' ? b('pagain','Yeniden takibe al') : (x.stu ? `<button class="btn sm" data-act="student" data-id="${x.stu.id}">Öğrenciyi aç</button>` : b('plink','Öğrenciyi seç')) + (x.stu && !(dm && !p && !samePhone(x.phone, x.stu.phone)) && D.registrations.some(r=>r.student_id===x.stu.id && r.status==='aktif') ? '' : b('pagain','Yeniden takibe al'))}
       ${x.state!=='kayit' && x.phone ? b('pcard','Rehbere ekle') : ''}${x.state==='kayit' && x.stu && regMsgKur(x.stu) ? `<button class="btn sm pri" data-act="regmsg" data-id="${x.stu.id}">WhatsApp'tan mesaj at</button>` : wa && isMiss(x) ? b('missmsg',"WhatsApp'tan mesaj at") : wa ? `<a class="btn sm" href="${esc(wa+'?text='+encodeURIComponent(selam(x.name)))}" target="_blank" rel="noopener">WhatsApp'tan mesaj at</a>` : ''}${p && x.state!=='kayit' ? `<button class="btn sm ghost" data-act="lead" data-id="${p.id}">Düzenle</button>`:''}</div>
   </div></div>`;
 }
@@ -929,6 +929,7 @@ function msgCard(f){
     ${l.ig_account?`<div class="small" style="background:#FFF4D6;color:#222;padding:4px 8px;border-radius:6px">Bu hesaptan yazın: <b>${esc(igAcc(l.ig_account))}</b></div>`:''}
     <div style="white-space:pre-wrap;background:var(--surface2);padding:10px;border-radius:8px;font-size:17px;line-height:1.45">${esc(f.text||'')}</div>
     ${l.summary?`<div class="small"><b>Özet:</b> ${esc(l.summary)}</div>`:''}
+    ${maybeStu(f, l)}
     <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="dmcopy" data-id="${f.id}">Kopyala</button><a class="btn sm pri" href="${ig}" target="_blank" rel="noopener" ${cp}>Kopyala + Instagram'da aç</a>${u?'':'<span class="small muted">kullanıcı adı yok, gelen kutusunda arayın</span>'}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm pri" data-act="dmfu" data-id="${f.id}" data-k="gonderildi">Yapıldı</button><button class="btn sm" data-act="fureg" data-id="${f.id}">Kayıt oldu</button><button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button></div>
   </div></div>`;
@@ -941,6 +942,7 @@ function soonCard(f){
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span>${esc(l.name||(u?'@'+u:'İsimsiz'))}</span>${l.name&&u?`<span class="small muted">@${esc(u)}</span>`:''}${pill(f.channel==='whatsapp'?'Arama':'Mesaj')}</div>
     ${l.ig_account?`<div class="small">Yazılacak hesap: <b>${esc(igAcc(l.ig_account))}</b></div>`:''}
     <div style="white-space:pre-wrap;background:var(--surface2);padding:10px;border-radius:8px">${esc(f.text||'')}</div>
+    ${maybeStu(f, l)}
     <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="fureg" data-id="${f.id}">Kayıt oldu</button><button class="btn sm ghost" data-act="dmfu" data-id="${f.id}" data-k="atlandi">Atla</button></div>
   </div></div>`;
 }
@@ -977,6 +979,7 @@ async function syncDm(p){ if(!ui.dm?.loaded){ await loadDm(); if(!ui.dm.loaded){
   await dmUpd('leads', l.id, p.status==='kayit' ? {status:'kayit_oldu', handled_by:ME.name} : p.status==='vazgecti' ? {status:'kaybedildi', handled_by:ME.name} : {status:p.status==='ulasilamadi'?'arandi_ulasilamadi':'ilgileniyor', next_follow_up:p.call_on||(msgSent(p) ? null : today()), handled_by:ME.name});
   await doneFus(l, !leadOpen(p)); } }
 async function setTermin(x, status, call_on, note, miss){   // miss: bu işlem ulaşılamayan bir arama ({wa})
+  if(x.dm && DM_DONE[x.dm.status] && noStu(x.dm.summary)!==String(x.dm.summary||'')) await dmUpd('leads', x.dm.id, {summary:noStu(x.dm.summary)});   // yanlış eşleşen öğrenci
   let p = x.p;
   if(p){ const row = {status, call_on}; if(miss) row.tries = addTry(p, miss.wa, miss.m); if(note) row.notes = [note, p.notes].filter(Boolean).join('\n'); await db.upd('leads', p.id, row); }
   else { const l = x.dm; p = await db.ins('leads', {name:l.name||'', phone:(l.phone||'').replace(/\s/g,''), branch_id:l.branch_id||null, interest:'temel', status, call_on, notes:[note, dmNote(l)].filter(Boolean).join('\n'), source:'dm', instagram:l.ig_username||null, ig_thread:D.leads.some(y=>y.ig_thread===l.ig_thread) ? null : l.ig_thread, created_at:today(), created_by:ME.id, image:null, ...(miss ? {tries:addTry(null, miss.wa, miss.m)} : {})}); }
@@ -1004,8 +1007,25 @@ async function closeOnReg(st, d){
     if(!st.lead_id && p) patch.lead_id = p.id;
     if(!d.studentId && dm && !String(st.notes||'').includes('Instagram DM')) patch.notes = [st.notes, dmNote(dm)].filter(Boolean).join('\n');
     if(Object.keys(patch).length) await db.upd('students', st.id, patch);
+    X = derive(); const N = people().filter(x=>x.dm && x.state!=='kayit' && !LEAD_DONE.includes(x.state) && igMatch(x.dm, st)==='ayni'); if(N.length===1) await linkReg(N[0], st);
   }catch(e){ console.error(e); ui.dmFail = true; }
 }
+// Telefon bırakmadan yazışan kişi kayıt olunca takibi de düşer (29 Ara, Nurettin). Ortak numara olmadığından isme bakılır; kayıt yazışmadan önceyse sayılmaz.
+// 'ayni': ad soyad birebir ve şube tutuyor, kendiliğinden kapanır. 'belki': isim benziyor, takip kartında sorulur.
+function igMatch(l, st){
+  if(!D.registrations.some(r=>r.student_id===st.id && r.status==='aktif' && String(r.created_at).slice(0,10)>=String(l.created_at).slice(0,10))) return '';
+  const a = norm(l.name).split(' ').filter(Boolean), b = norm(st.name).split(' ').filter(Boolean);
+  if(!a.length || a[0]!==b[0]) return '';
+  const br = !l.branch_id || l.branch_id===st.branch_id;
+  if(a.length>1 && a.join(' ')===b.join(' ')) return br && ph10(l.phone).length!==10 ? 'ayni' : 'belki';
+  return a.slice(1).some(w=>w.length>1 && b.slice(1).includes(w)) || (br && (a.length===1 || b.length===1)) ? 'belki' : '';
+}
+async function linkReg(x, st){
+  await endPerson(x, 'kayit', st); if(x.p && !st.lead_id) await db.upd('students', st.id, {lead_id:x.p.id});
+  if(!x.p && !samePhone(x.phone, st.phone)) await dmUpd('leads', x.dm.id, {summary:[noStu(x.dm.summary), 'Öğrenci: '+st.name].filter(Boolean).join('\n')});
+}
+const noStu = t => String(t||'').replace(/(^|\n)Öğrenci: .+\s*$/,'');
+const maybeStu = (f, l) => { const L = l.id ? D.students.filter(s=>igMatch(l,s)) : []; return L.length ? `<div class="stack" style="gap:6px;border:1px solid var(--accent);padding:8px;border-radius:8px"><b class="small">Kayıt olmuş olabilir. Aynı kişi mi?</b>${L.slice(0,3).map(s=>`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="small">${esc(s.name)} · ${esc(brName(s.branch_id))}</span><button class="btn sm" data-act="fusame" data-id="${f.id}" data-s="${s.id}">Evet, takibi kapat</button></div>`).join('')}</div>` : ''; };
 function sheetTermin(key, fail){
   const x = personBy(key); const h = fail ? 'Ulaşılamadı' : 'Tekrar ara';
   return () => `<div class="sheet-h"><h2>${h}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
@@ -2707,6 +2727,9 @@ document.addEventListener('click', async e => {
     case 'cardcopy': try{ await navigator.clipboard.writeText(ui.card.c[el.dataset.k]||''); toast('Kopyalandı'); }catch(_){ toast('Kopyalanamadı'); } break;
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
     case 'fuopen': ui.fuOpen = !ui.fuOpen; render(); break;
+    case 'fusame': { if(!isAdmin() || Date.now()-lastFu<700) break; lastFu = Date.now(); ui.dmFail = false;
+      const l = ui.dm.leads.find(x=>x.id===ui.dm.fus.find(f=>f.id===id)?.lead_id), st = db.get('students', el.dataset.s); if(!l || !st) break;
+      await linkReg(people().find(x=>x.dm===l) || {dm:l, phone:l.phone}, st); render(); say(`${st.name} kayıt oldu, takibi bitti`); break; }
     case 'fureg': { if(!isAdmin() || Date.now()-lastFu<700) break; lastFu = Date.now(); ui.dmFail = false;
       const l = ui.dm.leads.find(x=>x.id===ui.dm.fus.find(f=>f.id===id)?.lead_id); if(!l) break;
       const x = people().find(x=>x.dm===l) || people().find(x=>x.p && dmLinked(l,x.p)) || {dm:l, phone:l.phone};
@@ -2946,8 +2969,7 @@ document.addEventListener('submit', async e => {
     if(wa){ open(sheetMiss(p.id, x.name, x.phone)); if(ui.dmFail) say('Kaydedildi'); return; }
     say(`${call_on===today()?'Bugün':fdate(call_on)} tekrar aranacak`); return; }
   if(kind==='plink'){ if(!isAdmin()) return; const x = personBy(id); const st = db.get('students', fd.get('student_id')); if(!x || !st){ toast('Öğrenci seçin'); return; }
-    await endPerson(x, 'kayit', st); if(x.p && !st.lead_id) await db.upd('students', st.id, {lead_id:x.p.id});
-    if(!x.p && !samePhone(x.phone, st.phone)) await dmUpd('leads', x.dm.id, {summary:[String(x.dm.summary||'').replace(/(^|\n)Öğrenci: .+\s*$/,''), 'Öğrenci: '+st.name].filter(Boolean).join('\n')});
+    await linkReg(x, st);
     close(); say(`${st.name} kayıt oldu, takip bitti`); return; }
   if(kind==='lead'){ if(!fd.get('phone') && !fd.get('name')){ toast('En azından telefon veya isim yazın'); return; } if(await saveLead(f)===false) return; close(); say('Aday kaydedildi'); }
   if(kind==='reg'){
