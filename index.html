@@ -1000,6 +1000,19 @@ function sheetTermin(key, fail){
       <div class="row"><button class="btn pri" type="submit">Kaydet</button></div>
     </form>`;
 }
+// Ulaşılamadı kaydedilince adaya WhatsApp'tan gidecek hazır metin (29 Ara, Nurettin). İmza, aramayı kaydeden kişinin adıyla.
+const missMsg = () => `Merhabalar,
+Ben ${String(ME?.name||'').trim().split(/\s+/)[0]}, Boutich Dikiş Atölyesi'nden yazıyorum. Dikiş kursumuzla ilgili bilgi almak için telefon numaranızı bizimle paylaşmıştınız. Sizi aradık ancak ulaşamadık.
+Müsait olduğunuzda bize geri dönüş yapabilirseniz çok seviniriz.
+İyi günler dileriz. 🌸`;
+function sheetMiss(name, phone){
+  return () => { const t = missMsg();
+    return `<div class="sheet-h"><h2>Ulaşamadık mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">${esc(name)} · ${esc(phoneFmt(phone))}</div>
+    <div class="card" id="missmsg" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn pri" target="_blank" rel="noopener" href="${esc(waLink(phone)+'?text='+encodeURIComponent(t))}">WhatsApp'ta aç</a><button class="btn" data-act="misscopy">Metni kopyala</button><button class="btn ghost" data-act="close">Mesaj atma</button></div>
+    <div class="small muted">Sohbet mesaj yazılı olarak açılır, göndermek için WhatsApp'ta gönder düğmesine basın.</div>`; };
+}
 function sheetLink(key){
   const x = personBy(key); const S = D.students.slice().sort((a,b)=>(samePhone(b.phone,x.phone)-samePhone(a.phone,x.phone)) || String(b.created_at).localeCompare(String(a.created_at)));
   return () => `<div class="sheet-h"><h2>Hangi öğrenci?</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
@@ -2650,6 +2663,7 @@ document.addEventListener('click', async e => {
     case 'sharecard': try{ await navigator.share({files:[ui.card.file]}); }catch(err){ if(err?.name!=='AbortError') toast('Paylaşılamadı, "Kişi kartını aç"ı deneyin'); } break;
     case 'regmsg': ui.draft = {}; if(ui.sheet) ui.backSheet = ui.sheet; open(sheetRegMsg(id)); break;
     case 'hitap': ui.draft.hitap = el.dataset.v; render(); break;
+    case 'misscopy': try{ await navigator.clipboard.writeText(missMsg()); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
     case 'regmsgcopy': try{ await navigator.clipboard.writeText(regMsg(db.get('students',id), ui.draft.hitap)); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
     case 'cardcopy': try{ await navigator.clipboard.writeText(ui.card.c[el.dataset.k]||''); toast('Kopyalandı'); }catch(_){ toast('Kopyalanamadı'); } break;
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
@@ -2888,7 +2902,9 @@ document.addEventListener('submit', async e => {
   const fd = new FormData(f); const id = f.dataset.id;
   try{
   if(kind==='termin'){ if(!isAdmin()) return; const x = personBy(id); if(!x) return; const call_on = fd.get('call_on'); if(!call_on){ toast('Tarih seçin'); return; }
-    await setTermin(x, f.dataset.k, call_on, (fd.get('note')||'').trim()); close(); say(`${call_on===today()?'Bugün':fdate(call_on)} tekrar aranacak`); return; }
+    await setTermin(x, f.dataset.k, call_on, (fd.get('note')||'').trim()); close();
+    if(f.dataset.k==='ulasilamadi' && waLink(x.phone)) open(sheetMiss(x.name, x.phone));   // telefonu olmayan adayda mesaj adımı çıkmaz
+    say(`${call_on===today()?'Bugün':fdate(call_on)} tekrar aranacak`); return; }
   if(kind==='plink'){ if(!isAdmin()) return; const x = personBy(id); const st = db.get('students', fd.get('student_id')); if(!x || !st){ toast('Öğrenci seçin'); return; }
     await endPerson(x, 'kayit', st); if(x.p && !st.lead_id) await db.upd('students', st.id, {lead_id:x.p.id});
     if(!x.p && !samePhone(x.phone, st.phone)) await dmUpd('leads', x.dm.id, {summary:[String(x.dm.summary||'').replace(/(^|\n)Öğrenci: .+\s*$/,''), 'Öğrenci: '+st.name].filter(Boolean).join('\n')});
