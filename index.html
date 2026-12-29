@@ -650,6 +650,11 @@ const OWNER_ID = 'u-nurettin';                                    // 3 günden e
 const PAY_FIX_DAYS = 3;
 const payAgeOk = p => !p.created_at || (Date.now() - new Date(p.created_at).getTime()) < PAY_FIX_DAYS*864e5;
 const canFixPay = p => !!ME && (ME.id===OWNER_ID || (payAgeOk(p) && (isAdmin() || (p.method==='elden' && p.holder_id===ME.id && p.handed==='yok'))));
+// eğitmenin elindeki parayı sadece Nurettin teslim alır ve onaylar (29 Ara; veritabanında cash_owner_only kuralı)
+const cashOwnerId = () => DEMO ? 'u1' : OWNER_ID;
+const canTakeCash = () => !!ME && ME.id===cashOwnerId();
+const cashOwnerName = () => usName(cashOwnerId()) || 'Nurettin';
+const heldByIns = p => !!p && p.method==='elden' && p.handed!=='onaylandi' && db.get('users',p.holder_id)?.role==='instructor';
 const BOSS_ONLY = ['raporlar','hakedis','gelirgider','ekip','ayarlar','gecmis'];
 const ROUTES_ADMIN = [
   ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
@@ -687,7 +692,7 @@ const pill = (txt,cls='') => `<span class="pill ${cls}">${esc(txt)}</span>`;
 function badges(){
   const callToday = isAdmin() ? callsNow().length : 0;
   const bank = D.bank_txs.filter(t=>t.status==='bekliyor').length;
-  const kasa = D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi').length;
+  const kasa = canTakeCash() ? D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi').length : 0;
   const mine = D.payments.filter(p=>p.method==='elden' && p.holder_id===ME?.id && p.handed==='yok').length;
   const gorev = isAdmin() ? D.tasks.filter(t=>t.status==='acik' && !taskLater(t) && (t.kind==='talep' || t.to_id===ME?.id)).length : D.tasks.filter(t=>t.status==='acik' && !taskLater(t) && t.to_id===ME?.id).length;
   return {adaylar:callToday, banka:bank, kasa, ozet:0, kasam:mine, gorevler:gorev};
@@ -1540,7 +1545,7 @@ function sheetPay(studentId, payId){
         <label class="f">Tutar (TL)<input id="pay-amt" name="amount" type="number" inputmode="numeric" required value="${esc(d.amount)}" placeholder="${bal||''}"></label>
         <label class="f">Tarih<input id="pay-date" name="date" type="date" value="${esc(d.date)}"></label>
         <label class="f">Nasıl ödendi<select id="pay-m" name="method" data-change="payf">${Object.entries(METHOD).filter(([k])=>ME.role!=='instructor' || k==='elden').map(([k,v])=>`<option value="${k}" ${d.method===k?'selected':''}>${v}</option>`).join('')}</select></label>
-        ${d.method==='elden'?`<label class="f">Parayı kim aldı<select id="pay-holder" name="holder_id">${D.users.filter(u=>u.role!=='student' && (isAdmin()||u.id===ME.id)).map(u=>`<option value="${u.id}" ${d.holder_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`:''}
+        ${d.method==='elden'?`<label class="f">Parayı kim aldı<select id="pay-holder" name="holder_id">${D.users.filter(u=>u.role!=='student' && (isAdmin()||u.id===ME.id) && (canTakeCash() || !heldByIns(P0) || u.role==='instructor')).map(u=>`<option value="${u.id}" ${d.holder_id===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`:''}
       </div>
       <label class="f">Not<input id="pay-note" name="note" value="${esc(d.note)}" placeholder="Örn: 2. hafta taksiti"></label>
       <div class="row"><button class="btn pri" type="submit">Kaydet</button>${editing?`<button class="btn" type="button" data-act="delpay" data-id="${d.editId}" style="color:var(--bad)">Ödemeyi sil</button>`:''}</div>
@@ -1910,12 +1915,12 @@ function vKasa(){
   const todaySum = sum(done.filter(p=>kd(p)===today()), p=>+p.amount);
   return `
   <h1>Kasa</h1>
-  <div class="hint">Eğitmenler elden aldıkları parayı girer. Size verdiklerinde "Teslim ettim" derler, siz burada "Teslim aldım" diye onaylarsınız. Eğitmen "Teslim ettim" demeden parayı aldıysanız "Henüz teslim edilmemiş" listesinden hocanın yanındaki "Teslim aldım" ile girebilirsiniz.</div>
-  <section class="card"><div class="row between"><h2>Onayınızı bekleyen teslimler</h2>${wait.length?`<button class="btn sm pri" data-act="confirmall">Hepsini teslim aldım</button>`:''}</div>
-    ${wait.length?`<div class="list">${wait.map(p=>`<div class="item"><div class="grow"><div class="title">${esc(usName(p.holder_id))} → ${esc(usName(p.handed_to)||'yönetici')}</div><div class="small muted">${esc(stName(p.student_id))} · ${fdate(p.date)}</div></div><span class="money">${tl(p.amount)}</span><button class="btn sm" data-act="confirm" data-id="${p.id}">Teslim aldım</button></div>`).join('')}</div>`:'<div class="empty">Bekleyen teslim yok.</div>'}
+  <div class="hint">${canTakeCash()?`Eğitmenler elden aldıkları parayı girer. Size verdiklerinde "Teslim ettim" derler, siz burada "Teslim aldım" diye onaylarsınız. Eğitmen "Teslim ettim" demeden parayı aldıysanız "Henüz teslim edilmemiş" listesinden hocanın yanındaki "Teslim aldım" ile girebilirsiniz.`:`Eğitmenlerin elindeki parayı sadece ${esc(cashOwnerName())} teslim alır ve onaylar. Siz buradan durumu görebilirsiniz.`}</div>
+  <section class="card"><div class="row between"><h2>${canTakeCash()?'Onayınızı bekleyen teslimler':'Onay bekleyen teslimler'}</h2>${wait.length&&canTakeCash()?`<button class="btn sm pri" data-act="confirmall">Hepsini teslim aldım</button>`:''}</div>
+    ${wait.length?`<div class="list">${wait.map(p=>`<div class="item"><div class="grow"><div class="title">${esc(usName(p.holder_id))} → ${esc(usName(p.handed_to)||'yönetici')}</div><div class="small muted">${esc(stName(p.student_id))} · ${fdate(p.date)}</div></div><span class="money">${tl(p.amount)}</span>${canTakeCash()?`<button class="btn sm" data-act="confirm" data-id="${p.id}">Teslim aldım</button>`:''}</div>`).join('')}</div>`:'<div class="empty">Bekleyen teslim yok.</div>'}
   </section>
   <section class="card"><h2>Henüz teslim edilmemiş</h2>
-    ${Object.keys(byHolder).length?`<div class="list">${Object.entries(byHolder).map(([h,ps])=>`<div class="item"><div class="grow"><div class="title">${esc(usName(h))}</div><div class="small muted">${ps.map(p=>esc(stName(p.student_id).replace(/\s*\(örnek\)/,''))+' '+tl(p.amount)).join(' · ')}</div></div><div class="stack" style="align-items:flex-end;gap:4px"><span class="money">${tl(sum(ps,p=>+p.amount))}</span><button class="btn sm pri" data-act="takecash" data-id="${h}">Teslim aldım</button></div></div>`).join('')}</div>`:'<div class="empty">Herkes teslim etmiş.</div>'}
+    ${Object.keys(byHolder).length?`<div class="list">${Object.entries(byHolder).map(([h,ps])=>`<div class="item"><div class="grow"><div class="title">${esc(usName(h))}</div><div class="small muted">${ps.map(p=>esc(stName(p.student_id).replace(/\s*\(örnek\)/,''))+' '+tl(p.amount)).join(' · ')}</div></div><div class="stack" style="align-items:flex-end;gap:4px"><span class="money">${tl(sum(ps,p=>+p.amount))}</span>${canTakeCash()?`<button class="btn sm pri" data-act="takecash" data-id="${h}">Teslim aldım</button>`:''}</div></div>`).join('')}</div>`:'<div class="empty">Herkes teslim etmiş.</div>'}
   </section>
   <section class="card"><div class="row between"><h2>Kasaya girenler</h2><span class="small">Bugün: <b class="money">${tl(todaySum)}</b></span></div>
     <div class="small muted">Paranın ofise geldiği güne göre (hocadan teslim alındığı ya da ofiste alındığı gün).</div>
@@ -1948,7 +1953,7 @@ function sheetHandover(){
     <div class="sheet-h"><h2>Teslim ettim</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <form class="stack" data-form="handover">
       <div class="card"><div class="list">${hold.map(p=>`<label class="item"><input type="checkbox" id="ho-${p.id}" name="p" value="${p.id}" checked style="width:auto;min-height:0"><span class="grow">${esc(stName(p.student_id))} · ${fdate(p.date)}</span><span class="money">${tl(p.amount)}</span></label>`).join('')}</div></div>
-      <label class="f">Kime teslim ettiniz<select id="ho-to" name="to">${D.users.filter(u=>u.role==='admin'||u.role==='staff').map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+      <div class="small muted">Parayı ${esc(cashOwnerName())} teslim alır. Onaylayınca hesabınızdan düşer.</div>
       <div class="row"><button class="btn pri" type="submit">Teslim ettim</button></div>
     </form>`;
   };
@@ -2782,8 +2787,8 @@ document.addEventListener('click', async e => {
       await db.upd('registrations',id,{status:'aktif', price: r.orig_price ?? r.price, left_at:null, left_note:null, orig_price:null});
       await renumberKurs(r.student_id); ui.draft = {}; open(sheetStudent(r.student_id)); toast('Bıraktı işlemi geri alındı'); break; }
     case 'gglist': open(sheetGGList(el.dataset.k, el.dataset.v, ui.ggMonth || month(today()))); break;
-    case 'confirm': await db.upd('payments',id,{handed:'onaylandi',confirmed_by:ME.id,kasa_at:today()}); render(); toast('Kasaya alındı'); break;
-    case 'confirmall': for(const p of D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi')) await db.upd('payments',p.id,{handed:'onaylandi',confirmed_by:ME.id,kasa_at:today()}); render(); toast('Hepsi kasaya alındı'); break;
+    case 'confirm': if(!canTakeCash()) break; await db.upd('payments',id,{handed:'onaylandi',confirmed_by:ME.id,kasa_at:today()}); render(); toast('Kasaya alındı'); break;
+    case 'confirmall': if(!canTakeCash()) break; for(const p of D.payments.filter(p=>p.method==='elden' && p.handed==='teslim_edildi')) await db.upd('payments',p.id,{handed:'onaylandi',confirmed_by:ME.id,kasa_at:today()}); render(); toast('Hepsi kasaya alındı'); break;
     case 'handover': open(sheetHandover()); break;
     case 'bankt': ui.bankTab = el.dataset.k; render(); break;
     case 'bankpaste': open(sheetBank()); break;
@@ -2963,6 +2968,7 @@ document.addEventListener('submit', async e => {
     if(!(isRefund ? amt<0 : amt>0) || !d.student_id){ toast(isRefund ? 'İade tutarı eksi (−) olarak kalmalı' : 'Öğrenci ve tutar gerekli'); return; }
     if(d.editId){ const p = db.get('payments',d.editId); if(!p || !canFixPay(p)){ toast(`Bu ödeme ${PAY_FIX_DAYS} günden eski, düzeltilemez`); return; }
       const elden = d.method==='elden'; const holder = elden ? (d.holder_id||p.holder_id||ME.id) : null; const holderAdmin = elden && ['admin','staff'].includes(db.get('users',holder)?.role);
+      if(holderAdmin && heldByIns(p) && !canTakeCash()){ toast(`Eğitmendeki parayı sadece ${cashOwnerName()} teslim alabilir`); return; }
       const patch = {student_id:d.student_id, amount:amt, date:d.date||p.date, method:d.method, note:d.note||''};
       if(d.student_id!==p.student_id){ X = derive(); patch.registration_id = openReg(d.student_id)?.id || null; }
       if(elden!==(p.method==='elden') || holder!==p.holder_id){ patch.holder_id = holder; patch.handed = elden ? (holderAdmin?'onaylandi':'yok') : null; if(!elden){ patch.handed_to = null; patch.handed_at = null; } }
@@ -2996,10 +3002,10 @@ document.addEventListener('submit', async e => {
       await db.ins('payments',{student_id:r.student_id,registration_id:id,amount:-refund,date:today(),method:fd.get('refund_method'),holder_id:elden?ME.id:null,handed:elden?'onaylandi':null,kasa_at:elden?today():null,note:'İade'+(note?' · '+note:''),by:ME.id}); }
     await renumberKurs(r.student_id); ui.draft = {}; open(sheetStudent(r.student_id)); toast('Öğrenci bıraktı olarak işlendi'+(refund?`, ${tl(refund)} iade girildi`:''));
   }
-  if(kind==='takecash'){ if(!isAdmin()) return; const ids = fd.getAll('p'); if(!ids.length){ toast('Ödeme seçin'); return; }
+  if(kind==='takecash'){ if(!canTakeCash()) return; const ids = fd.getAll('p'); if(!ids.length){ toast('Ödeme seçin'); return; }
     let t = 0; for(const pid of ids){ const p = db.get('payments',pid); if(!p) continue; t += +p.amount; await db.upd('payments',pid,{handed:'onaylandi',handed_to:p.handed_to||ME.id,handed_at:p.handed_at||today(),confirmed_by:ME.id,kasa_at:today()}); }
     close(); toast(`${usName(id)} hocadan ${tl(t)} kasaya alındı`); }
-  if(kind==='handover'){ const ids = fd.getAll('p'); const to = fd.get('to'); for(const pid of ids) await db.upd('payments',pid,{handed:'teslim_edildi',handed_to:to,handed_at:today()}); close(); toast(`${usName(to)} onaylayınca kasaya geçecek`); }
+  if(kind==='handover'){ const ids = fd.getAll('p'); const to = cashOwnerId(); for(const pid of ids) await db.upd('payments',pid,{handed:'teslim_edildi',handed_to:to,handed_at:today()}); close(); toast(`${usName(to)} onaylayınca kasaya geçecek`); }
   if(kind==='bank'){ const list = parseBank(fd.get('raw')||''); if(!list.length){ toast('Mailde tutar ve gönderen bulunamadı. Metnin tamamını yapıştırın.'); return; } const r = await addBankTxs(list); close(); ui.bankTab = r.unmatched ? 'bekliyor' : 'eslesti'; render(); toast(`${list.length} işlem okundu: ${r.matched} eşleşti, ${r.unmatched} eşleşmedi${r.ignored?', '+r.ignored+' eğitim dışı':''}`); }
   if((kind==='user'||kind==='staff') && !String(fd.get('name')||'').trim()){ toast('Ad soyad yazın'); return; }
   if(kind==='user'){ const row = {name:fd.get('name').trim(),phone:fd.get('phone'),email:(fd.get('email')||'').trim().toLowerCase(),role:'instructor',pay_type:fd.get('pay_type'),fee_per_student:+fd.get('fee_per_student')||0,monthly_fee:+fd.get('monthly_fee')||0}; if(id) await db.upd('users',id,row); else { row.active = true; row.start_month = month(today()); await db.ins('users',row); } close(); toast('Kaydedildi'); }
