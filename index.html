@@ -543,8 +543,8 @@ async function contKur(k, start, undo){
 async function contTask(k, v){
   const name = stName(k.student_id); const c = db.get('classes', k.class_id);
   const title = v==='baska' ? `${name} devam edecek, başka sınıfa yerleştirin` : `${name} devam etmeyecek, arayıp nedenini sorun`;
-  if(D.tasks.some(t=>t.title===title && t.status==='acik')) return;
-  await db.ins('tasks', {kind:'talep', cat: v==='baska'?'yerlestir':'birakan', title, body:`${k.seq}. kurunu ${clsLabel(c)} sınıfında bitirdi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+  if(D.tasks.some(t=>t.title===title && t.status==='acik' && (!t.student_id || t.student_id===k.student_id))) return;
+  await db.ins('tasks', {student_id:k.student_id, kur_id:k.id, kind:'talep', cat: v==='baska'?'yerlestir':'birakan', title, body:`${k.seq}. kurunu ${clsLabel(c)} sınıfında bitirdi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
 }
 function contBox(k, a, c, date){
   // kurun son (4.) dersi işaretlendiyse ve sonraki kuru yoksa sor
@@ -644,7 +644,14 @@ const isAdmin = () => ME?.role==='admin' || ME?.role==='staff';
     if(t==='payments' && +row.amount>0){ const nm = stName(row.student_id);
       for(const k of D.tasks.filter(x=>x.status==='acik' && x.title.startsWith(nm+' ilk dersi ') && x.title.endsWith('kapora yok: arayıp teyit edin'))){
         if(DEMO) await db.upd('tasks', k.id, {status:'tamam', done_at:today(), done_by:ME?.id}); else Object.assign(k, {status:'tamam', done_at:today(), done_by:ME?.id}); } }
-    return r; }; }   // ofis ekranlarını görür
+    return r; };
+  // yoklama, kur, kayıt ya da ödeme değişince sunucu biten görevleri kapatır: o öğrencinin görevleri yeniden okunur
+  const pull = async (t, sid) => { if(DEMO || !sid || !['attendance','kurs','registrations','payments'].includes(t) || !D.tasks.some(x=>x.student_id===sid && x.status==='acik')) return;
+    try{ const {data, error} = await sb.from('tasks').select('*').eq('student_id', sid); if(!error) D.tasks = D.tasks.filter(x=>x.student_id!==sid).concat(data||[]); }catch(e){ console.warn(e); } };
+  const _ins2 = db.ins, _upd = db.upd.bind(db), _del = db.del.bind(db);
+  db.ins = async (t, row) => { const r = await _ins2(t, row); await pull(t, row.student_id); return r; };
+  db.upd = async (t, id, patch) => { const r = await _upd(t, id, patch); await pull(t, r?.student_id); return r; };
+  db.del = async (t, id) => { const sid = db.get(t, id)?.student_id; await _del(t, id); await pull(t, sid); }; }
 const isBoss = () => ME?.role==='admin';                          // para, hakediş, ayarlar
 const OWNER_ID = 'u-nurettin';                                    // 3 günden eski ödemeleri düzeltebilen tek kişi
 const PAY_FIX_DAYS = 3;
@@ -1822,8 +1829,8 @@ async function firstMissTask(k, classId, date){
   if(D.attendance.some(a=>a.student_id===k.student_id && a.date<date && !a.planned && (COUNTED.includes(a.status) || a.status==='yok' || isMoved(a)))) return;
   const name = stName(k.student_id); const c = db.get('classes', classId);
   const title = `${name} ilk derse gelmedi, arayın`;
-  if(D.tasks.some(t=>t.title===title && t.status==='acik')) return;
-  await db.ins('tasks', {kind:'talep', cat:'gelmedi', title, body:`${fdate(date)} · ${clsLabel(c)} sınıfındaki ilk dersine gelmedi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
+  if(D.tasks.some(t=>t.title===title && t.status==='acik' && (!t.student_id || t.student_id===k.student_id))) return;
+  await db.ins('tasks', {student_id:k.student_id, kur_id:k.id, kind:'talep', cat:'gelmedi', title, body:`${fdate(date)} · ${clsLabel(c)} sınıfındaki ilk dersine gelmedi. Telefon: ${phoneFmt(db.get('students',k.student_id)?.phone||'')}`, from_id:ME.id, to_id:null, status:'acik', created_at:today()});
   toast('Ofise "arayın" görevi gitti');
 }
 
@@ -2378,7 +2385,7 @@ function sheetExpense(){
 }
 
 /* ---------- GÖREVLER ---------- */
-const TASK_CATS = [['birakan','Dersi bırakanlar'],['kapora','Kapora eksik'],['gelmedi','İlk derse gelmeyen'],['yerlestir','Yerleştirme'],['makine','Makine arızası'],['bina','Elektrik / bina'],['malzeme','Malzeme talebi'],['gorev','Verilen görevler'],['diger','Diğer']];
+const TASK_CATS = [['devam','Devamı sorulacak'],['birakan','Dersi bırakanlar'],['kapora','Kapora eksik'],['gelmedi','İlk derse gelmeyen'],['yerlestir','Yerleştirme'],['makine','Makine arızası'],['bina','Elektrik / bina'],['malzeme','Malzeme talebi'],['gorev','Verilen görevler'],['diger','Diğer']];
 const TALEP_CATS = [['makine','Makine arızası'],['bina','Elektrik / bina arızası'],['malzeme','Malzeme / ihtiyaç'],['diger','Diğer']];
 function taskCat(t){
   if(t.cat) return t.cat; const x = t.title||'';
@@ -2400,8 +2407,8 @@ function vGorevler(){
   const cats = TASK_CATS.filter(([k])=>cnt[k] || k===cf || (k==='birakan' && admin));
   const LC = cf==='hepsi' ? L : L.filter(t=>taskCat(t)===cf);
   const catName = k => (TASK_CATS.find(c=>c[0]===k)||[,''])[1];
-  const row = t => { const late = t.due && t.due<today() && t.status==='acik'; const tel = taskPhone(t);
-    return `<div class="item" style="align-items:flex-start"><div class="grow"><div class="title">${esc(t.title)}</div>
+  const row = t => { const late = t.due && t.due<today() && t.status==='acik'; const tel = taskPhone(t); const stu = t.student_id && db.get('students', t.student_id);
+    return `<div class="item" style="align-items:flex-start"><div class="grow"><div class="title ${stu?'tap':''}" ${stu?`data-act="student" data-id="${stu.id}"`:''}>${esc(t.title)}</div>
       ${t.body?`<div class="small muted" style="white-space:pre-line">${esc(t.body)}</div>`:''}
       ${t.call_on && t.status==='acik'?`<div class="small"><b style="${t.call_on<today()?'color:var(--bad)':''}">Tekrar aranacak: ${t.call_on===today()?'bugün':fdate(t.call_on)+(t.call_on<today()?' · gecikti':'')}</b></div>`:''}
       ${t.done_note?`<div class="small" style="white-space:pre-line"><b>${t.status==='acik'?'Önceki sonuç':'Sonuç'}:</b> ${esc(t.done_note)}</div>`:''}
@@ -2429,9 +2436,9 @@ function vGorevler(){
   ${body}`;
 }
 // öğrenciyle ilgili görevlerde sonuç yazmak zorunlu, arıza ve taleplerde isteğe bağlı
-const taskNoteMust = t => ['birakan','kapora','gelmedi','yerlestir'].includes(taskCat(t));
+const taskNoteMust = t => ['devam','birakan','kapora','gelmedi','yerlestir'].includes(taskCat(t));
 // aynı işin açık bir kaydı daha varsa ikinci kez tekrar arama açılmasın
-const openTwin = t => D.tasks.some(x=>x.id!==t.id && x.status==='acik' && x.title===t.title);
+const openTwin = t => D.tasks.some(x=>x.id!==t.id && x.status==='acik' && x.title===t.title && (x.student_id||'')===(t.student_id||''));
 function sheetTaskDone(id){
   const t = db.get('tasks', id); const must = taskNoteMust(t); const done = t.status!=='acik';
   const again = isAdmin() && !openTwin(t);
@@ -2886,7 +2893,7 @@ document.addEventListener('click', async e => {
     case 'taskc': ui.taskCat = el.dataset.k; render(); break;
     case 'taskdone': case 'tasknote': if(!db.get('tasks',id)) break; ui.draft = {}; open(sheetTaskDone(id)); break;
     case 'againday': { const i = $('#td-again'); if(i) i.value = el.dataset.n ? addDays(today(), +el.dataset.n) : ''; break; }
-    case 'taskopen': await db.upd('tasks',id,{status:'acik'}); render(); break;
+    case 'taskopen': { const t = db.get('tasks',id); if(!t) break; if(openTwin(t)){ toast('Bu görevin açık bir kaydı zaten var'); break; } } await db.upd('tasks',id,{status:'acik'}); render(); break;
     case 'edituser': open(sheetInstructor(id)); break;
     case 'edituserform': open(sheetUser(id)); break;
   }
@@ -3075,7 +3082,8 @@ document.addEventListener('submit', async e => {
     // bırakan öğrenci her listeden çıkar: başka kayıttaki henüz başlamamış kurlar iptal, açık görevleri kapanır
     for(const r2 of D.registrations.filter(x=>x.student_id===r.student_id && x.id!==id && x.status==='aktif')){ const k2 = regKurs(r2.id);
       if(k2.length && k2.every(k=>k.start_date > left && !(X.attByKur[k.id]||[]).some(a=>!a.planned))){ for(const k of k2) await db.upd('kurs',k.id,{status:'iptal'}); await db.upd('registrations',r2.id,{status:'iptal'}); } }
-    { const nm = norm(stName(r.student_id)); for(const t of D.tasks.filter(t=>t.status==='acik' && norm(t.title||'').startsWith(nm+' '))) await db.upd('tasks',t.id,{status:'tamam',done_at:today(),done_by:ME.id,done_note:'Öğrenci bıraktı olarak işlendi'+(note?': '+note:'')}); }
+    { const nm = norm(stName(r.student_id)); const alone = !D.students.some(s=>s.id!==r.student_id && (norm(s.name)+' ').startsWith(nm+' '));   // adı başka bir öğrencinin adının başı olabilir (Vildan / Vildan Kaya)
+      for(const t of D.tasks.filter(t=>t.status==='acik' && (t.student_id ? t.student_id===r.student_id : alone && norm(t.title||'').startsWith(nm+' ')))) await db.upd('tasks',t.id,{status:'tamam',done_at:today(),done_by:ME.id,done_note:'Öğrenci bıraktı olarak işlendi'+(note?': '+note:'')}); }
     if(refund>0){ const elden = fd.get('refund_method')==='elden';
       await db.ins('payments',{student_id:r.student_id,registration_id:id,amount:-refund,date:today(),method:fd.get('refund_method'),holder_id:elden?ME.id:null,handed:elden?'onaylandi':null,kasa_at:elden?today():null,note:'İade'+(note?' · '+note:''),by:ME.id}); }
     await renumberKurs(r.student_id); ui.draft = {}; open(sheetStudent(r.student_id)); toast('Öğrenci bıraktı olarak işlendi'+(refund?`, ${tl(refund)} iade girildi`:''));
@@ -3097,7 +3105,7 @@ document.addEventListener('submit', async e => {
     const again = fd.get('again')||''; if(again && again<today()){ toast('Tekrar arama günü geçmiş olamaz'); return; }
     // önce yeni görev açılır: yarıda kalırsa eski görev açık kalır, iş kaybolmaz
     if(again && isAdmin() && !openTwin(t)){ const office = ['admin','staff'].includes(db.get('users',t.from_id)?.role);
-      await db.ins('tasks',{kind:t.kind,cat:taskCat(t),title:t.title,body:[t.body, note && `${fdate(today())}: ${note}`].filter(Boolean).join('\n'),
+      await db.ins('tasks',{student_id:t.student_id||null,kur_id:t.kur_id||null,kind:t.kind,cat:taskCat(t),title:t.title,body:[t.body, note && `${fdate(today())}: ${note}`].filter(Boolean).join('\n'),
         from_id:t.kind==='talep' && office ? null : t.from_id, to_id:t.to_id||null, status:'acik', call_on:again, created_at:today()}); }
     const was = t.status!=='acik';   // tamamlanmış görevde sadece sonuç değişir, tamamlayan kişi ve gün aynı kalır
     await db.upd('tasks',id,{done_note:note||null, ...(was ? {} : {status:'tamam',done_at:today(),done_by:ME.id})}); close(); toast(again ? `Kaydedildi, ${fdate(again)} için tekrar açıldı` : was ? 'Sonuç kaydedildi' : 'Tamamlandı olarak işaretlendi'); }
