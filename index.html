@@ -994,23 +994,32 @@ function sheetTermin(key, fail){
   return () => `<div class="sheet-h"><h2>${h}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="small muted">${esc(x.name)}${x.phone?' · '+esc(phoneFmt(x.phone)):''}</div>
     <form class="stack" data-form="termin" data-id="${key}" data-k="${fail?'ulasilamadi':'arandi'}">
-      <label class="f">Ne zaman tekrar aransın<input id="tr-date" name="call_on" type="date" required value="${addDays(today(),fail?2:3)}" min="${today()}"></label>
+      <label class="f">Ne zaman tekrar aransın<input id="tr-date" name="call_on" type="date" required value="${addDays(today(),fail?1:3)}" min="${today()}"${fail?` onchange="const b=document.getElementById('tr-go'); if(b) b.textContent=missGo(this.value)"`:''}></label>
       <label class="f">Not (isterseniz)<textarea id="tr-note" name="note" rows="3" placeholder="Örn. eşiyle konuşup dönecek, Çarşamba akşamı istiyor"></textarea></label>
       <div class="small muted">O gün "Bugün aranacak" listesine düşer. İstediğiniz kadar yeniden tarih verebilirsiniz.</div>
-      <div class="row"><button class="btn pri" type="submit">Kaydet</button></div>
+      ${fail ? `<div class="stack" style="gap:8px"><button class="btn pri" id="tr-go" type="submit">${missGo(addDays(today(),1))}</button>${waLink(x.phone)?`<button class="btn pri" type="submit" value="wa">WhatsApp'tan mesaj gönder</button><div class="small muted">Mesaj gönderseniz de aday yukarıdaki tarihte yeniden aranacaklara düşer.</div>`:'<div class="small muted">Geçerli telefon numarası olmadığı için WhatsApp mesajı gönderilemez.</div>'}</div>`
+        : '<div class="row"><button class="btn pri" type="submit">Kaydet</button></div>'}
     </form>`;
 }
-// Ulaşılamadı kaydedilince adaya WhatsApp'tan gidecek hazır metin (29 Ara, Nurettin). İmza, aramayı kaydeden kişinin adıyla.
-const missMsg = () => `Merhabalar,
-Ben ${String(ME?.name||'').trim().split(/\s+/)[0]}, Boutich Dikiş Atölyesi'nden yazıyorum. Dikiş kursumuzla ilgili bilgi almak için telefon numaranızı bizimle paylaşmıştınız. Sizi aradık ancak ulaşamadık.
-Müsait olduğunuzda bize geri dönüş yapabilirseniz çok seviniriz.
-İyi günler dileriz. 🌸`;
+const missGo = d => d===addDays(today(),1) ? 'Yarın tekrar ara' : d===today() ? 'Bugün tekrar ara' : d ? fdate(d)+' tekrar ara' : 'Tekrar ara';
+// Ulaşılamadı seçilince adaya WhatsApp'tan gidecek hazır metin (29 Ara, Nurettin). İmza, aramayı kaydeden kişinin adıyla.
+const missMsg = (name, zor) => { const P = adDuz(name==='İsimsiz aday' ? '' : name), ad = P.length && P.every(w=>/^\p{L}[\p{L}.'’-]*$/u.test(w)) ? ' '+hitap(name, zor) : '';
+  return `Merhabalar${ad},
+
+Ben ${String(ME?.name||'').trim().split(/\s+/)[0]}, Boutich Hobi Atölyesi'nden yazıyorum. 🌸
+
+Atölyemizle ilgili bilgi almak için telefon numaranızı bizimle paylaşmıştınız. Bugün sizi aradık ama ulaşamadık.
+
+Müsait olduğunuzda bana geri dönüş yapabilirseniz çok sevinirim.
+
+İyi günler dilerim.`; };
 function sheetMiss(name, phone){
-  return () => { const t = missMsg();
-    return `<div class="sheet-h"><h2>Ulaşamadık mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+  return () => { const z = ui.draft.hitap || adCins(adDuz(name)[0]||'') || 's', t = missMsg(name, z), adli = t!==missMsg('');
+    return `<div class="sheet-h"><h2>WhatsApp mesajı</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
     <div class="small muted">${esc(name)} · ${esc(phoneFmt(phone))}</div>
+    ${adli?`<div class="chips" role="group" aria-label="Hitap" style="flex:none">${[['k','Hanım'],['e','Bey'],['s','Sayın']].map(([v,x])=>`<button class="chip ${z===v?'on':''}" aria-pressed="${z===v}" data-act="hitap" data-v="${v}">${x}</button>`).join('')}</div>`:''}
     <div class="card" id="missmsg" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</div>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn pri" target="_blank" rel="noopener" href="${esc(waLink(phone)+'?text='+encodeURIComponent(t))}">WhatsApp'ta aç</a><button class="btn" data-act="misscopy">Metni kopyala</button><button class="btn ghost" data-act="close">Mesaj atma</button></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn pri" target="_blank" rel="noopener" href="${esc(waLink(phone)+'?text='+encodeURIComponent(t))}">WhatsApp'ta aç</a><button class="btn" data-act="misscopy">Metni kopyala</button></div>
     <div class="small muted">Sohbet mesaj yazılı olarak açılır, göndermek için WhatsApp'ta gönder düğmesine basın.</div>`; };
 }
 function sheetLink(key){
@@ -2663,7 +2672,7 @@ document.addEventListener('click', async e => {
     case 'sharecard': try{ await navigator.share({files:[ui.card.file]}); }catch(err){ if(err?.name!=='AbortError') toast('Paylaşılamadı, "Kişi kartını aç"ı deneyin'); } break;
     case 'regmsg': ui.draft = {}; if(ui.sheet) ui.backSheet = ui.sheet; open(sheetRegMsg(id)); break;
     case 'hitap': ui.draft.hitap = el.dataset.v; render(); break;
-    case 'misscopy': try{ await navigator.clipboard.writeText(missMsg()); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
+    case 'misscopy': try{ await navigator.clipboard.writeText($('#missmsg').textContent); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
     case 'regmsgcopy': try{ await navigator.clipboard.writeText(regMsg(db.get('students',id), ui.draft.hitap)); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break;
     case 'cardcopy': try{ await navigator.clipboard.writeText(ui.card.c[el.dataset.k]||''); toast('Kopyalandı'); }catch(_){ toast('Kopyalanamadı'); } break;
     case 'dmcopy': { const f = ui.dm.fus.find(x=>x.id===id); try{ await navigator.clipboard.writeText(f?.text||''); toast('Mesaj kopyalandı'); }catch(_){ toast('Kopyalanamadı, metni basılı tutup kopyalayın'); } break; }
@@ -2903,7 +2912,7 @@ document.addEventListener('submit', async e => {
   try{
   if(kind==='termin'){ if(!isAdmin()) return; const x = personBy(id); if(!x) return; const call_on = fd.get('call_on'); if(!call_on){ toast('Tarih seçin'); return; }
     await setTermin(x, f.dataset.k, call_on, (fd.get('note')||'').trim()); close();
-    if(f.dataset.k==='ulasilamadi' && waLink(x.phone)) open(sheetMiss(x.name, x.phone));   // telefonu olmayan adayda mesaj adımı çıkmaz
+    if(e.submitter?.value==='wa') open(sheetMiss(x.name, x.phone));
     say(`${call_on===today()?'Bugün':fdate(call_on)} tekrar aranacak`); return; }
   if(kind==='plink'){ if(!isAdmin()) return; const x = personBy(id); const st = db.get('students', fd.get('student_id')); if(!x || !st){ toast('Öğrenci seçin'); return; }
     await endPerson(x, 'kayit', st); if(x.p && !st.lead_id) await db.upd('students', st.id, {lead_id:x.p.id});
