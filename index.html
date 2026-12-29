@@ -2135,13 +2135,14 @@ function delta(cur, prev, money){
   return `<span class="small" style="color:${d>0?'var(--ok)':'var(--bad)'}">${d>0?'▲':'▼'} %${Math.abs(d)}</span>`;
 }
 function hbar(v, max, col='var(--accent)'){ return `<div style="height:8px;border-radius:4px;background:var(--surface2);overflow:hidden;min-width:60px"><div style="width:${max?Math.max(2,Math.round(v/max*100)):0}%;height:100%;background:${col}"></div></div>`; }
-function colChart(series, fmt){
-  // series: [{label, value}] -> sütun grafik; çok sütunda yatay kaydırılır
+function colChart(series, fmt, endFirst){
+  // series: [{label, value}] -> sütun grafik; çok sütunda yatay kaydırılır (endFirst: en yeni sütun görünerek açılır)
   const max = Math.max(...series.map(x=>x.value), 1);
   const many = series.length > 14, dense = series.length > 7, every = dense ? Math.ceil(series.length/6) : 1;
-  return `<div class="scroll"><div style="display:flex;align-items:flex-end;gap:${many?3:6}px;height:140px;padding:18px 12px 0;min-width:${many?series.length*16:0}px">${series.map((x,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%;justify-content:flex-end">
+  const colW = Math.max(16, 7*Math.max(...series.map(x=>String(fmt(x.value)).length))+4);   // üstteki sayılar birbirine binmesin
+  return `<div class="scroll"${endFirst?' style="direction:rtl"':''}><div style="direction:ltr;display:flex;align-items:flex-end;gap:${many?3:6}px;height:140px;padding:18px 12px 0;min-width:${many?series.length*(colW+3):0}px">${series.map((x,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;height:100%;justify-content:flex-end">
     <span class="small num" style="white-space:nowrap;${dense?'font-size:.66rem':''}">${!many || x.value ? fmt(x.value) : ''}</span>
-    <div title="${esc(x.label)}: ${fmt(x.value)}" style="width:100%;max-width:38px;height:${Math.round(x.value/max*85)}%;min-height:2px;border-radius:4px 4px 0 0;background:var(--accent);opacity:${i===series.length-1?1:.45}"></div>
+    <div title="${esc(x.label)}: ${fmt(x.value)}" style="width:100%;max-width:38px;height:${Math.round(x.value/max*76)}px;flex-shrink:0;min-height:2px;border-radius:4px 4px 0 0;background:var(--accent);opacity:${i===series.length-1?1:.45}"></div>
     <span class="small muted" style="white-space:nowrap;${dense?'font-size:.68rem':''}">${(series.length-1-i)%every===0 ? esc(x.label) : '&nbsp;'}</span></div>`).join('')}</div></div>`;
 }
 const GRAN = {gun:'Günlük', hafta:'Haftalık', ay:'Aylık'};
@@ -2168,6 +2169,20 @@ function buckets(from, to, gran){
   return {keys:out, key};
 }
 const bucketLabel = (k, gran) => gran==='ay' ? (() => { const [y,mm] = k.split('-').map(Number); return new Date(y,mm-1,1).toLocaleDateString('tr-TR',{month:'short'}) + (k.slice(0,4)!==today().slice(0,4)?' '+k.slice(2,4):''); })() : parse(k).toLocaleDateString('tr-TR',{day:'numeric',month:'short'});
+// o günün sonunda aktif olan öğrenciler: curKur hesabının geçmiş güne göre hali (bugün için Raporlar'daki aktif öğrenci sayısıyla aynı kural)
+function activeAt(d){
+  const now = d >= today(), out = [];
+  for(const s in X.curKur){ const ks = X.kursOf(s);
+    const cur = ks.find((k,i)=>{ const ki = X.kur[k.id], nx = ks[i+1];
+      if(k.status==='birakti'){ const l = db.get('registrations',k.registration_id)?.left_at; if(now || !l || l<=d) return false; }
+      if(nx && d > ki.endDate) return false;
+      const expired = d > (nx ? X.kur[nx.id].endDate : ki.endDate);
+      const n = (X.attByKur[k.id]||[]).filter(a=>(now || a.date<=d) && (used(a) || (expired && isMoved(a) && !(a.link_id && db.get('attendance',a.link_id))))).length;
+      return n < DERS_PER_KUR; });
+    if(cur && cur.start_date <= addDays(d,6)) out.push(s); }
+  return out;
+}
+const DATA_FULL = '2026-12-15';   // eski öğrencilerin toplu girişi bu tarihten önce bitti, öncesi eksik
 function vRaporlar(){
   const T = today(), R = rpRange(), F = R.from, TO = R.to, G = R.gran;
   const len = daysBetween(F,TO)+1, PF = addDays(F,-len), PT = addDays(F,-1);
@@ -2187,6 +2202,10 @@ function vRaporlar(){
   const seriesDistinct = (items, dateOf, idOf) => { const m = Object.fromEntries(keys.map(k=>[k,new Set()])); for(const it of items){ const k = key(dateOf(it)); if(k in m) m[k].add(idOf(it)); } return keys.map((k,i)=>({label:bucketLabel(i===0 && G==='hafta' && k<F ? F : k, G), value:m[k].size})); };
 
   const curStudents = Object.keys(X.curKur).filter(s=>X.curKur[s] && X.curKur[s].start_date <= addDays(T,6));
+  // her sütun, o aralığın son günündeki sayı (son sütun: dönemin son günü)
+  const activeSeries = () => { const S = keys.map((k,i)=>{ const d = i<keys.length-1 ? (G==='ay' ? addDays(nextMonth(k,1)+'-01',-1) : G==='hafta' ? addDays(k,6) : k) : TO;
+    return {label:bucketLabel(i===0 && G==='hafta' && k<F ? F : k, G), value: d===T ? curStudents.length : activeAt(d).length}; });
+    const f = S.findIndex(x=>x.value>0); return f>0 ? S.slice(f) : S; };   // kayıtların başlamadığı aylar 0 gibi görünmesin
   const ws = monday(T);
   const activeClasses = D.classes.filter(c=>c.active);
   const occAll = sum(activeClasses, c=>occ(c.id, ws)), capAll = sum(activeClasses, c=>+c.capacity||SET().capacity||5);
@@ -2246,7 +2265,8 @@ function vRaporlar(){
     ${kpi('Bırakan öğrenci', nDrop, nDrop||nDropP?`<span class="small muted">önceki dönem ${nDropP}</span>`:'<span class="small muted">bu dönemde yok</span>')}
     ${kpi('Doluluk (bu hafta)', pctTxt(pct(occAll,capAll)), `<span class="small muted">${occAll} / ${capAll} koltuk</span>`)}
   </div>
-  ${tooMany?'':`<div class="grid2">
+  ${tooMany?'':`<section class="card"><h2>Aktif öğrenci</h2>${colChart(activeSeries(), v=>String(v), true)}<div class="small muted">${G==='gun'?'O gün':G==='hafta'?'O haftanın son günü':'O ayın son günü'} kuru süren öğrenci sayısı${TO===T?', son sütun bugün':''}. Kuru 6 gün içinde başlayacaklar dahil.${F<DATA_FULL?' 15 Aralık öncesi eksik olabilir: sisteme geçmeden önce bitiren ya da bırakan öğrencilerin hepsi girilmedi.':''}</div></section>
+  <div class="grid2">
     <section class="card"><h2>Yeni kayıtlar</h2>${colChart(series(regsIn(F,TO), r=>r.created_at), v=>String(v))}</section>
     <section class="card"><h2>Gelir</h2>${colChart(series(payIn(F,TO), p=>p.date, p=>+p.amount), fmtK)}<div class="small muted">b = bin TL</div></section>
     <section class="card"><h2>Derse gelen öğrenci</h2>${colChart(seriesDistinct(attIn(F,TO).filter(cnt), a=>a.date, a=>a.student_id), v=>String(v))}<div class="small muted">${G==='gun'?'O gün':G==='hafta'?'O hafta':'O ay'} en az bir derse katılan farklı öğrenci sayısı.</div></section>
