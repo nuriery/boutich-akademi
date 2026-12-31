@@ -899,7 +899,10 @@ const isMiss = x => x.state==='mesajli' || ['ara','ileri'].includes(x.state) && 
 function triesText(x){ const T = callsOf(x.p), l = T[T.length-1], w = tries(x.p).filter(t=>t.wa).pop(); if(!l && !w) return '';
   return `<div class="small">${l?`<b>${T.length} kez ulaşılamadı</b> · son arama ${fdate(l.at)}${l.by && usName(l.by)?` (${esc(usName(l.by).split(' ')[0])})`:''} · `:''}${w?`WhatsApp mesajı ${fdate(w.at)}`:'WhatsApp mesajı kaydı yok'}</div>`; }
 const personBy = key => people().find(x=>x.key===key);
-const callsNow = () => people().filter(x=>x.state==='ara').sort((a,b)=>a.due.localeCompare(b.due) || a.at.localeCompare(b.at));
+// Instagram'dan gelip ofisten henüz kimsenin aramadığı kişi: listenin en üstünde, en yeni gelen ilk sırada (30 Ara, Nurettin)
+const newIg = x => x.src==='dm' && x.state==='ara' && !x.dm?.handled_by && !tries(x.p).length && (x.p ? x.p.status==='yeni' : x.dm.status!=='arandi_ulasilamadi');
+const igAt = x => String(x.dm?.created_at||x.at);
+const callsNow = () => people().filter(x=>x.state==='ara').sort((a,b)=>newIg(b)-newIg(a) || (newIg(a) ? igAt(b).localeCompare(igAt(a)) : a.due.localeCompare(b.due) || a.at.localeCompare(b.at)));
 const dueText = x => x.state==='ara' ? (x.due<today() ? `<span style="color:var(--bad)">${fdate(x.due)} · gecikti</span>` : 'Bugün') : x.state==='ileri' ? fdate(x.due) : '';
 const stPill = x => { if(x.state==='kayit') return pill('Kayıt oldu','ok'); if(x.state==='vazgecti') return pill('Vazgeçti');
   const s = x.p ? (LEADMAP[x.p.status]||LEAD[0]) : x.dm.status==='arandi_ulasilamadi' ? LEADMAP.ulasilamadi : x.dm.status==='ilgileniyor' ? LEADMAP.arandi : LEADMAP.yeni; return pill(s[1], s[2])+(x.state==='mesajli' ? pill('Mesaj atıldı','ok') : ''); };
