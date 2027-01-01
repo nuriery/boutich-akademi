@@ -660,16 +660,17 @@ const canFixPay = p => !!ME && (ME.id===OWNER_ID || (payAgeOk(p) && (isAdmin() |
 // eğitmenin elindeki parayı sadece Nurettin teslim alır ve onaylar (29 Ara; veritabanında cash_owner_only kuralı)
 const cashOwnerId = () => DEMO ? 'u1' : OWNER_ID;
 const canTakeCash = () => !!ME && ME.id===cashOwnerId();
+const seesOpens = () => !!ME && ME.id===cashOwnerId();             // kim kaç kere açmış: sadece Nurettin (veritabanında da kural var)
 const cashOwnerName = () => usName(cashOwnerId()) || 'Nurettin';
 const heldByIns = p => !!p && p.method==='elden' && p.handed!=='onaylandi' && db.get('users',p.holder_id)?.role==='instructor';
 const BOSS_ONLY = ['raporlar','hakedis','gelirgider','ekip','ayarlar','gecmis'];
 const ROUTES_ADMIN = [
   ['ozet','Özet','home'],['adaylar','Adaylar','lead'],['ogrenciler','Öğrenciler','users'],['odemeler','Ödemeler','money'],
-  ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['raporlar','Raporlar','trend'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['gecmis','Hareket geçmişi','task'],['ayarlar','Ayarlar','gear'],
+  ['dersler','Yoklama','check'],['siniflar','Sınıflar','grid'],['kasa','Kasa','cash'],['banka','Havaleler','bank'],['raporlar','Raporlar','trend'],['hakedis','Hakediş','calc'],['gelirgider','Gelir / Gider','chart'],['gorevler','Görevler','task'],['ekip','Ekip','team'],['gecmis','Hareket geçmişi','task'],['acilis','Uygulama açma','check'],['ayarlar','Ayarlar','gear'],
 ];
 const ROUTES_INS = [['dersler','Derslerim','check'],['ogrencilerim','Öğrencilerim','users'],['kasam','Kasam','cash'],['gorevler','Görev / Talep','task']];
 const TAB_ADMIN = ['ozet','adaylar','ogrenciler','odemeler','menu'];
-const myRoutes = () => isAdmin() ? ROUTES_ADMIN.filter(r=>isBoss() || !BOSS_ONLY.includes(r[0])) : ROUTES_INS;
+const myRoutes = () => isAdmin() ? ROUTES_ADMIN.filter(r=>r[0]==='acilis' ? seesOpens() : isBoss() || !BOSS_ONLY.includes(r[0])) : ROUTES_INS;
 function route(){ const h = (location.hash||'').slice(1).replace(/^dm$/,'adaylar'); const list = myRoutes(); return list.some(r=>r[0]===h) || h==='menu' ? h : list[0][0]; }
 
 const ICON = {
@@ -710,7 +711,7 @@ function render(){
   if(!ui.sheet && ui.focus) setFocus(null);
   X = derive();
   const r = route(); const list = myRoutes(); const b = badges();
-  const views = {gecmis:vGecmis, raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
+  const views = {gecmis:vGecmis, acilis:vAcilis, raporlar:vRaporlar, gelirgider:vGelirGider, gorevler:vGorevler, ayarlar:vAyarlar, ozet:vOzet, adaylar:vAdaylar, ogrenciler:vOgrenciler, odemeler:vOdemeler, dersler:vDersler, siniflar:vSiniflar, kasa:vKasa, banka:vBanka, hakedis:vHakedis, ekip:vEkip, ogrencilerim:vOgrencilerim, kasam:vKasam, menu:vMenu};
   const tabs = isAdmin() ? TAB_ADMIN.map(k=> k==='menu' ? ['menu','Diğer','menu'] : list.find(x=>x[0]===k)) : list;
   const extraDot = isAdmin() ? (b.banka + b.kasa + b.gorevler) : 0;
   $('#app').innerHTML = `
@@ -2649,6 +2650,53 @@ function vGecmis(){
   ${L.more?`<div class="row"><button class="btn" data-act="logmore">Daha eski hareketler</button></div>`:''}`}`;
 }
 
+/* ---------- uygulama açma sayısı (sadece Nurettin görür) ---------- */
+// Açılış = uygulamanın baştan açılması ya da en az 5 dakika arkada kaldıktan sonra yeniden öne gelmesi
+const OPEN_GAP = 5*60000;
+const openKey = () => 'boutich-son-gorulme-'+ME.id;
+function openLeft(){ if(DEMO || !ME) return; try{ localStorage.setItem(openKey(), String(Date.now())); }catch(_){} }
+async function openNote(again){
+  if(DEMO || !ME || document.visibilityState!=='visible') return;
+  if(!again){ let left = 0; try{ left = +localStorage.getItem(openKey())||0; }catch(_){} const gone = Date.now()-left; if(gone>=0 && gone<OPEN_GAP) return; }
+  let bad = false; try{ bad = !!(await sb.rpc('log_app_open')).error; }catch(_){ bad = true; }
+  if(bad && !again) setTimeout(()=>openNote(true), 5000);   // telefon yeni uyandıysa bağlantı geç gelebilir
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') openLeft(); else openNote(); });
+window.addEventListener('pagehide', openLeft);
+const hhmm = t => new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+const openTeam = () => D.users.filter(u=>u.role!=='student' && u.auth_id && u.active!==false);
+async function loadOpens(){
+  const O = ui.opens ||= {rows:null, first:null, at:0, busy:false}; if(O.busy) return; O.busy = true;
+  try{ const from = new Date(parse(addDays(today(),-29)).setHours(0,0,0,0)).toISOString(); const rows = [];
+    for(;;){ const {data, error} = await sb.from('app_opens').select('user_id,at').gte('at',from).order('id',{ascending:false}).range(rows.length, rows.length+999); if(error) throw error; rows.push(...data); if(data.length<1000) break; }
+    const f = await sb.from('app_opens').select('at').order('id').limit(1); if(f.error) throw f.error;
+    O.rows = rows.map(r=>({...r, d:iso(new Date(r.at))})); O.first = f.data[0]?.at || null; O.err = '';
+  }catch(e){ O.err = e.message || String(e); }
+  O.busy = false; O.at = Date.now(); if(route()==='acilis' && (!ui.sheet || ui.sheet.opens)) render();
+}
+function vAcilis(){
+  const O = ui.opens;
+  if(!DEMO && (!O || (!O.busy && Date.now()-O.at > 30000))) setTimeout(loadOpens);
+  const head = `<h1>Uygulama açma</h1><div class="hint">Ekipten kim, hangi gün, kaç kere açmış. Uygulamayı açmak ya da en az 5 dakika sonra geri dönmek bir kere sayılır. Bu sayfayı sadece siz görürsünüz.</div>`;
+  if(DEMO) return head+'<div class="empty">Tanıtım sürümünde açılışlar sayılmaz.</div>';
+  if(!O?.rows) return head+`<div class="empty">${O?.err ? 'Yüklenemedi: '+esc(O.err) : 'Yükleniyor…'}</div>`;
+  const T = today(); const days = Array.from({length:7},(_,i)=>addDays(T,i-6)); const first = O.first ? iso(new Date(O.first)) : T;
+  const list = openTeam().map(u=>{ const r = O.rows.filter(x=>x.user_id===u.id); return {u, last:r[0], n:days.map(d=>r.filter(x=>x.d===d).length)}; })
+    .sort((a,b)=>(b.last?.at||'').localeCompare(a.last?.at||'') || a.u.name.localeCompare(b.u.name,'tr'));
+  const c = 'flex:1;min-width:0;text-align:center';
+  return head+`${O.err?`<div class="hint">Yenilenemedi: ${esc(O.err)}</div>`:''}<section class="card"><h2>Son 7 gün</h2><div class="list">${list.map(({u,last,n})=>`<div class="item tap" data-act="opens" data-id="${u.id}" style="flex-wrap:wrap">
+    <div class="grow" style="min-width:60%"><div class="title">${esc(u.name)}</div><div class="small muted">${last?`Son açılış: ${last.d===T?'bugün':last.d===addDays(T,-1)?'dün':fdate(last.d)} ${hhmm(last.at)}`:'Henüz açmadı'}</div></div>${pill(`Bugün ${n[6]}`, n[6]?'ok':'')}
+    <div style="display:flex;width:100%">${days.map((d,i)=>`<div style="${c}"><div class="small muted">${i===6?'Bugün':['','Pzt','Sal','Çar','Per','Cum','Cmt','Paz'][wday(d)]}</div><div>${d<first?'<span class="muted">–</span>':n[i]?`<b>${n[i]}</b>`:'<span class="muted">0</span>'}</div></div>`).join('')}</div></div>`).join('')}</div></section>
+  <div class="small muted">Sayım ${fdate(first)} günü başladı, öncesi görünmez (–). Saatleri görmek için isme dokunun.</div>`;
+}
+function sheetOpens(id){
+  const f = () => { const g = {}; for(const r of (ui.opens?.rows||[])) if(r.user_id===id) (g[r.d] ||= []).push(hhmm(r.at)); const ds = Object.keys(g).sort().reverse();
+    return `<div class="sheet-h"><h2>${esc(usName(id))}</h2><button class="btn sm ghost" data-act="close" aria-label="Kapat">${ic('close',18)}</button></div>
+    <div class="small muted">Son 30 günde uygulamayı açtığı saatler</div>
+    ${ds.length?`<div class="list">${ds.map(d=>`<div class="item"><div class="grow"><div class="title">${fdateL(d)}</div><div class="small muted">${g[d].reverse().join(' · ')}</div></div>${pill(g[d].length+' kere','acc')}</div>`).join('')}</div>`:'<div class="empty">Henüz açmadı.</div>'}`; };
+  f.opens = true; return f;
+}
+
 /* ---------- olaylar ---------- */
 let toastT;
 function toast(m){ clearTimeout(toastT); document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; t.setAttribute('role','status'); document.body.appendChild(t); toastT = setTimeout(()=>t.remove(), 3200); }
@@ -2762,6 +2810,7 @@ document.addEventListener('click', async e => {
     case 'pushon': pushEnable(); break;
     case 'pushoff': await pushDisable(); close(); break;
     case 'pushhelp': open(sheetPushHelp()); break;
+    case 'opens': if(seesOpens()) open(sheetOpens(id)); break;
     case 'logout': await sb.auth.signOut(); location.reload(); break;
     case 'password': open(sheetPassword()); break;
     case 'gencode': { const u = db.get('users',id); if(!u.email){ toast('Önce kişinin e-postasını girin'); break; }
@@ -3205,7 +3254,7 @@ async function boot(){
   ME = D.users.find(u=>u.auth_id===session.user.id);
   if(ME?.role==='student'){ $('#app').innerHTML = `<main><div class="card">Öğrenci uygulaması yakında.</div></main>`; return; }
   if(!ME){ $('#app').innerHTML = `<main><div class="card">Bu hesap henüz ekibe eklenmemiş. Nurettin Bey'e haber verin.</div></main>`; return; }
-  render(); presInit(); pushInit(); if(isAdmin()) refreshDm();
+  openNote(); render(); presInit(); pushInit(); if(isAdmin()) refreshDm();
   const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); }
 }
 function loginView(mode){
