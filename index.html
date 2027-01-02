@@ -899,6 +899,22 @@ const missNext = key => people().filter(x=>isMiss(x) && x.key!==key && waLink(x.
 const isMiss = x => x.state==='mesajli' || ['ara','ileri'].includes(x.state) && (x.p ? x.p.status==='ulasilamadi' : x.dm.status==='arandi_ulasilamadi');
 function triesText(x){ const T = callsOf(x.p), l = T[T.length-1], w = tries(x.p).filter(t=>t.wa).pop(); if(!l && !w) return '';
   return `<div class="small">${l?`<b>${T.length} kez ulaşılamadı</b> · son arama ${fdate(l.at)}${l.by && usName(l.by)?` (${esc(usName(l.by).split(' ')[0])})`:''} · `:''}${w?`WhatsApp mesajı ${fdate(w.at)}`:'WhatsApp mesajı kaydı yok'}</div>`; }
+/* "Ara" düğmesine kim, ne zaman, kim için bastı (2 Oca, Nurettin). Sadece arka planda kaydedilir, hiçbir ekranda görünmez; Nurettin sorunca kayıttan bakılır.
+   Basışı gösterir, görüşmenin yapıldığını değil. Telefon arama ekranına geçince istek yarıda kalabilir: önce telefona yazılır, gidince silinir */
+const tapKey = () => 'boutich-arama-bekleyen-'+ME.id;
+const tapQ = () => { try{ return JSON.parse(localStorage.getItem(tapKey()))||[]; }catch(_){ return []; } };
+const tapQSet = q => { try{ localStorage.setItem(tapKey(), JSON.stringify(q)); }catch(_){} };
+const tapAttr = (src, ref, name) => `data-tap="${src}" data-ref="${esc(ref)}" data-name="${esc(name||'')}"`;
+let tapLast = {}, tapBusy = false;
+function callTap(a){
+  const phone = a.getAttribute('href').slice(4); if(DEMO || !ME || !phone) return; const now = Date.now();
+  if(now-(tapLast[phone]||0)<60000) return; tapLast[phone] = now;   // üst üste basış tek arama
+  const t = {p_id:crypto.randomUUID(), p_at:new Date(now).toISOString(), p_phone:phone, p_src:a.dataset.tap||'', p_ref:a.dataset.ref||'', p_name:a.dataset.name||''};
+  tapQSet([...tapQ(), t]); tapPost(t);
+}
+async function tapPost(t){ try{ if((await sb.rpc('log_call_tap', t)).error) return false; }catch(_){ return false; } tapQSet(tapQ().filter(x=>x.p_id!==t.p_id)); return true; }
+async function tapFlush(){ if(DEMO || !ME || tapBusy) return; tapBusy = true; try{ for(const t of tapQ()) if(!await tapPost(t)) break; }finally{ tapBusy = false; } }
+document.addEventListener('click', e => { const a = e.target.closest?.('a[href^="tel:"]'); if(a) callTap(a); }, true);
 const personBy = key => people().find(x=>x.key===key);
 // Instagram'dan gelip ofisten henüz kimsenin aramadığı kişi: listenin en üstünde, en yeni gelen ilk sırada (30 Ara, Nurettin)
 const newIg = x => x.src==='dm' && x.state==='ara' && !x.dm?.handled_by && !tries(x.p).length && (x.p ? x.p.status==='yeni' : x.dm.status!=='arandi_ulasilamadi');
@@ -921,7 +937,7 @@ function personCard(x){
     <div class="small muted">${[x.branch_id && brName(x.branch_id), p?.interest && p.interest!=='temel' && LEVEL[p.interest], 'eklenme '+fdate(x.at.slice(0,10))].filter(Boolean).map(esc).join(' · ')}</div>
     ${dueText(x)?`<div class="small"><b>Aranacak:</b> ${dueText(x)}</div>`:''}
     ${triesText(x)}
-    ${x.phone?`<div class="row" style="gap:6px;flex-wrap:wrap">${tel?`<a href="${tel}" class="btn sm">📞 ${esc(phoneFmt(x.phone))}</a>`:esc(x.phone)}</div>`:''}
+    ${x.phone?`<div class="row" style="gap:6px;flex-wrap:wrap">${tel?`<a href="${tel}" ${tapAttr('aday', p?.id||dm.id, x.name)} class="btn sm">📞 ${esc(phoneFmt(x.phone))}</a>`:esc(x.phone)}</div>`:''}
     ${p?.notes?`<div class="small" style="white-space:pre-wrap">${esc(p.notes.length>240 ? p.notes.slice(0,240)+'…' : p.notes)}</div>`:''}
     ${dm && !(p?.notes||'').includes(dm.summary||'\0')?`${dm.interest?`<div class="small"><b>İstediği gün/saat:</b> ${esc(dm.interest)}</div>`:''}${dm.summary?`<div class="small"><b>Yazışma özeti:</b> ${esc(dm.summary)}</div>`:''}`:''}
     ${wfu.map(f=>`<div class="small" style="white-space:pre-wrap;background:var(--surface2);padding:8px;border-radius:8px">${esc(f.text||'')}</div>`).join('')}
@@ -2417,14 +2433,14 @@ function vGorevler(){
       ${t.call_on && t.status==='acik'?`<div class="small"><b style="${t.call_on<today()?'color:var(--bad)':''}">Tekrar aranacak: ${t.call_on===today()?'bugün':fdate(t.call_on)+(t.call_on<today()?' · gecikti':'')}</b></div>`:''}
       ${t.done_note?`<div class="small" style="white-space:pre-line"><b>${t.status==='acik'?'Önceki sonuç':'Sonuç'}:</b> ${esc(t.done_note)}</div>`:''}
       <div class="small muted">${cf==='hepsi'?esc(catName(taskCat(t)))+' · ':''}${t.kind==='talep'?(usName(t.from_id)?esc(usName(t.from_id))+' iletti · ':''):esc(usName(t.from_id))+' → '+esc(usName(t.to_id))+' · '}${fdate(t.created_at)}${t.due?` · <span style="${late?'color:var(--bad)':''}">son gün ${fdate(t.due)}</span>`:''}</div></div>
-      <span class="stack" style="align-items:flex-end;gap:4px">${tel?`<a class="btn sm" href="${tel}">Ara</a>`:''}
+      <span class="stack" style="align-items:flex-end;gap:4px">${tel?`<a class="btn sm" ${tapAttr('gorev', t.id, t.title)} href="${tel}">Ara</a>`:''}
       ${t.status==='acik' ? ((admin || t.to_id===ME.id) ? `<button class="btn sm" data-act="taskdone" data-id="${t.id}">Tamamlandı</button>` : pill('Bekliyor','warn')) : `${pill('Tamamlandı','ok')}${admin || t.to_id===ME.id ? `<button class="btn sm ${t.done_note?'ghost':''}" data-act="tasknote" data-id="${t.id}">${t.done_note?'Sonucu düzelt':'Sonuç yaz'}</button>` : ''}<button class="btn sm ghost" data-act="taskopen" data-id="${t.id}">Geri aç</button>`}</span></div>`; };
   // bırakan öğrenciler (Öğrenci bıraktı işaretlenenler, son 90 gün): görev değil, arama listesi
   let drops = '';
   if(admin && cf==='birakan'){
     const R = D.registrations.filter(r=>r.status==='birakti' && r.left_at && r.left_at>=addDays(today(),-90)).sort((a,b)=>(b.left_at||'').localeCompare(a.left_at||''));
     drops = `<section class="card"><h2>Bıraktı olarak işaretlenenler (son 90 gün)</h2>${R.length?`<div class="list">${R.map(r=>{ const st = db.get('students',r.student_id); const tel = telLink(st?.phone||'');
-      return `<div class="item"><div class="grow tap" data-act="student" data-id="${r.student_id}"><div class="title">${esc(stName(r.student_id))}</div><div class="small muted">${fdate(r.left_at)} bıraktı${r.left_note?' · '+esc(r.left_note):''}${st?.phone?' · '+phoneFmt(st.phone):''}</div></div>${tel?`<a class="btn sm" href="${tel}">Ara</a>`:''}</div>`; }).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
+      return `<div class="item"><div class="grow tap" data-act="student" data-id="${r.student_id}"><div class="title">${esc(stName(r.student_id))}</div><div class="small muted">${fdate(r.left_at)} bıraktı${r.left_note?' · '+esc(r.left_note):''}${st?.phone?' · '+phoneFmt(st.phone):''}</div></div>${tel?`<a class="btn sm" ${tapAttr('birakan', r.student_id, stName(r.student_id))} href="${tel}">Ara</a>`:''}</div>`; }).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
   }
   const list = (h, A) => `<section class="card"><h2>${h}</h2>${A.length?`<div class="list">${A.map(row).join('')}</div>`:'<div class="empty">Kayıt yok.</div>'}</section>`;
   let body;
@@ -3182,6 +3198,7 @@ document.addEventListener('pointerdown', ()=>{ touching = true; touchAt = Date.n
 for(const n of ['pointerup','pointercancel']) document.addEventListener(n, ()=>{ touching = false; touchAt = Date.now(); }, true);
 const fingerUp = async () => { while((touching && Date.now()-touchAt<5000) || Date.now()-touchAt<400) await new Promise(r=>setTimeout(r,100)); };
 async function refreshAll(){ if(DEMO || document.visibilityState!=='visible' || !ME || !idle()) return;
+  tapFlush();
   try{ await Promise.all([remote.load(true), isAdmin() ? loadDm() : null]); await fingerUp(); if(idle()) render(); }catch(_){} }
 setInterval(refreshAll, 60000);   // diğer kullanıcıların girdikleri dakikada bir gelsin
 document.addEventListener('visibilitychange', refreshAll);
@@ -3255,7 +3272,7 @@ async function boot(){
   ME = D.users.find(u=>u.auth_id===session.user.id);
   if(ME?.role==='student'){ $('#app').innerHTML = `<main><div class="card">Öğrenci uygulaması yakında.</div></main>`; return; }
   if(!ME){ $('#app').innerHTML = `<main><div class="card">Bu hesap henüz ekibe eklenmemiş. Nurettin Bey'e haber verin.</div></main>`; return; }
-  openNote(); render(); presInit(); pushInit(); if(isAdmin()) refreshDm();
+  openNote(); tapFlush(); render(); presInit(); pushInit(); if(isAdmin()) refreshDm();
   const shared = await readShareInbox(); if(shared){ ui.shared = shared; ui.draft = {}; open(sheetShared(shared)); }
 }
 function loginView(mode){
